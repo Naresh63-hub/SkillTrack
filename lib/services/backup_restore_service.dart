@@ -54,6 +54,13 @@ class BackupRestoreService {
     List<Map<String, dynamic>> roadmapNodes = [];
     List<Map<String, dynamic>> mockInterviews = [];
     List<Map<String, dynamic>> mockAnswers = [];
+    List<Map<String, dynamic>> taskReminders = [];
+    List<Map<String, dynamic>> recurringTasks = [];
+    List<Map<String, dynamic>> focusSessions = [];
+    List<Map<String, dynamic>> dailyGoals = [];
+    List<Map<String, dynamic>> notifications = [];
+    List<Map<String, dynamic>> habits = [];
+    List<Map<String, dynamic>> habitLogs = [];
 
     try {
       notes = await db.query('notes');
@@ -62,6 +69,13 @@ class BackupRestoreService {
       roadmapNodes = await db.query('ai_roadmap_nodes');
       mockInterviews = await db.query('mock_interviews');
       mockAnswers = await db.query('mock_interview_answers');
+      taskReminders = await db.query('task_reminders');
+      recurringTasks = await db.query('recurring_tasks');
+      focusSessions = await db.query('focus_sessions');
+      dailyGoals = await db.query('daily_goals');
+      notifications = await db.query('notifications');
+      habits = await db.query('habits');
+      habitLogs = await db.query('habit_logs');
     } catch (_) {}
 
     final rawData = {
@@ -86,6 +100,13 @@ class BackupRestoreService {
         'ai_roadmap_nodes': roadmapNodes,
         'mock_interviews': mockInterviews,
         'mock_interview_answers': mockAnswers,
+        'task_reminders': taskReminders,
+        'recurring_tasks': recurringTasks,
+        'focus_sessions': focusSessions,
+        'daily_goals': dailyGoals,
+        'notifications': notifications,
+        'habits': habits,
+        'habit_logs': habitLogs,
       }
     };
 

@@ -5,7 +5,10 @@ import '../../../core/widgets/custom_card.dart';
 import '../../../core/widgets/confirm_dialog.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../models/project.dart';
+import '../../../models/task_model.dart';
 import '../../../repositories/projects_repository.dart';
+import '../../../repositories/tasks_repository.dart';
+import '../../tasks/screens/add_edit_task_dialog.dart';
 import 'add_edit_project_screen.dart';
 
 class ProjectDetailScreen extends StatefulWidget {
@@ -20,11 +23,47 @@ class ProjectDetailScreen extends StatefulWidget {
 class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
   late Project _project;
   final ProjectsRepository _repository = ProjectsRepository();
+  final TasksRepository _tasksRepo = TasksRepository();
+  List<TaskModel> _projectTasks = [];
 
   @override
   void initState() {
     super.initState();
     _project = widget.initialProject;
+    _loadProjectTasks();
+  }
+
+  Future<void> _loadProjectTasks() async {
+    if (_project.id != null) {
+      final tasks = await _tasksRepo.getAllTasks(relatedProjectId: _project.id);
+      if (mounted) {
+        setState(() => _projectTasks = tasks);
+      }
+    }
+  }
+
+  Future<void> _addProjectTask() async {
+    final now = DateTime.now();
+    final todayStr =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final result = await showDialog<TaskModel>(
+      context: context,
+      builder: (_) => AddEditTaskDialog(
+        task: TaskModel(
+          title: '',
+          category: 'Projects',
+          priority: 'Medium',
+          dueDate: todayStr,
+          dueTime: '18:00',
+          relatedProjectId: _project.id,
+          status: 'Not Started',
+        ),
+      ),
+    );
+    if (result != null) {
+      await _tasksRepo.addTask(result);
+      _loadProjectTasks();
+    }
   }
 
   Future<void> _launchUrl(String url) async {
@@ -466,6 +505,90 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                       ),
                     ],
                   ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Project Tasks & Milestones Card
+            CustomCard(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.checklist_rounded,
+                              size: 18, color: AppColors.primaryPurple),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Project Tasks & Milestones (${_projectTasks.where((t) => t.isCompleted).length}/${_projectTasks.length})',
+                            style: const TextStyle(
+                              color: AppColors.primaryText,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.add_circle,
+                            color: AppColors.primaryPurple, size: 22),
+                        tooltip: 'Add Task for Project',
+                        onPressed: _addProjectTask,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (_projectTasks.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        'No tasks linked yet. Break this project down into small action steps and track them here!',
+                        style: TextStyle(
+                          color: AppColors.mutedText,
+                          fontSize: 12,
+                        ),
+                      ),
+                    )
+                  else
+                    ..._projectTasks.map((task) {
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            Checkbox(
+                              value: task.isCompleted,
+                              activeColor: AppColors.primaryPurple,
+                              onChanged: (val) async {
+                                if (task.id != null) {
+                                  await _tasksRepo.toggleTaskComplete(
+                                      task.id!, task.isCompleted);
+                                  _loadProjectTasks();
+                                }
+                              },
+                            ),
+                            Expanded(
+                              child: Text(
+                                task.title,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  decoration: task.isCompleted
+                                      ? TextDecoration.lineThrough
+                                      : null,
+                                  color: task.isCompleted
+                                      ? AppColors.mutedText
+                                      : AppColors.primaryText,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
                 ],
               ),
             ),

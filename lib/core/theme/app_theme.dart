@@ -328,6 +328,14 @@ class AppTheme {
           return AppColors.primaryText;
         }),
         entryModeIconColor: AppColors.primaryPurple,
+        timeSelectorSeparatorColor:
+            WidgetStateColor.resolveWith((states) => AppColors.primaryText),
+        timeSelectorSeparatorTextStyle:
+            WidgetStateTextStyle.resolveWith((states) => const TextStyle(
+                  fontSize: 48,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.primaryText,
+                )),
         helpTextStyle: const TextStyle(
           color: AppColors.secondaryText,
           fontSize: 12.5,
@@ -600,6 +608,14 @@ class AppTheme {
           return Colors.white;
         }),
         entryModeIconColor: const Color(0xFF8B5CF6),
+        timeSelectorSeparatorColor:
+            WidgetStateColor.resolveWith((states) => Colors.white),
+        timeSelectorSeparatorTextStyle:
+            WidgetStateTextStyle.resolveWith((states) => const TextStyle(
+                  fontSize: 48,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                )),
         helpTextStyle: const TextStyle(
           color: Color(0xFF82798D),
           fontSize: 12.5,

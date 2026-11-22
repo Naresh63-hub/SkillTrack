@@ -10,7 +10,7 @@ class DatabaseHelper {
   DatabaseHelper._internal();
 
   static const String _dbName = 'skilltrack_app.db';
-  static const int _dbVersion = 4;
+  static const int _dbVersion = 5;
 
   Future<Database> get database async {
     if (_database != null) return _database!;
@@ -29,6 +29,7 @@ class DatabaseHelper {
       await _ensureV2Tables(db);
       await _ensureV3Tables(db);
       await _ensureV4Tables(db);
+      await _ensureV5Tables(db);
       return db;
     }
 
@@ -51,6 +52,7 @@ class DatabaseHelper {
     await _ensureV2Tables(db);
     await _ensureV3Tables(db);
     await _ensureV4Tables(db);
+    await _ensureV5Tables(db);
     return db;
   }
 
@@ -278,6 +280,9 @@ class DatabaseHelper {
 
     // Create v4 tables (Productivity, Focus, Recurring & Notifications)
     await _executeCreateV4(db);
+
+    // Create v5 tables (Habits & Habit Tracking)
+    await _executeCreateV5(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -289,6 +294,9 @@ class DatabaseHelper {
     }
     if (oldVersion < 4) {
       await _ensureV4Tables(db);
+    }
+    if (oldVersion < 5) {
+      await _ensureV5Tables(db);
     }
   }
 
@@ -656,10 +664,59 @@ class DatabaseHelper {
     await _executeCreateV4(db);
   }
 
+  static Future<void> _executeCreateV5(dynamic executor) async {
+    // 28. habits table
+    await executor.execute('''
+      CREATE TABLE IF NOT EXISTS habits (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        description TEXT,
+        category TEXT NOT NULL DEFAULT 'General',
+        frequency TEXT NOT NULL DEFAULT 'daily',
+        target_days_per_week INTEGER DEFAULT 7,
+        color_hex TEXT DEFAULT '#7C3AED',
+        icon_name TEXT DEFAULT 'check_circle',
+        created_at TEXT NOT NULL,
+        is_archived INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+
+    // 29. habit_logs table
+    await executor.execute('''
+      CREATE TABLE IF NOT EXISTS habit_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        habit_id INTEGER NOT NULL,
+        completed_date TEXT NOT NULL,
+        completed_at TEXT NOT NULL,
+        notes TEXT,
+        FOREIGN KEY (habit_id) REFERENCES habits (id) ON DELETE CASCADE
+      )
+    ''');
+
+    // V5 Indexes
+    try {
+      await executor.execute(
+          'CREATE INDEX IF NOT EXISTS idx_habit_logs_habit ON habit_logs (habit_id);');
+      await executor.execute(
+          'CREATE INDEX IF NOT EXISTS idx_habit_logs_date ON habit_logs (completed_date);');
+      await executor.execute(
+          'CREATE INDEX IF NOT EXISTS idx_habits_archived ON habits (is_archived);');
+    } catch (_) {}
+  }
+
+  Future<void> _ensureV5Tables(Database db) async {
+    try {
+      await db.execute('ALTER TABLE tasks ADD COLUMN associated_roadmap TEXT;');
+    } catch (_) {}
+    await _executeCreateV5(db);
+  }
+
   /// Clears all application data from the SQLite tables.
   Future<void> clearAllData() async {
     final db = await database;
     await db.transaction((txn) async {
+      await txn.delete('habit_logs');
+      await txn.delete('habits');
       await txn.delete('notifications');
       await txn.delete('daily_goals');
       await txn.delete('focus_sessions');

@@ -19,6 +19,7 @@ class TaskModel {
   final int? earlyReminderMinutes;
   final int? relatedSkillId;
   final int? relatedProjectId;
+  final String? associatedRoadmap;
 
   TaskModel({
     this.id,
@@ -41,6 +42,7 @@ class TaskModel {
     this.earlyReminderMinutes,
     this.relatedSkillId,
     this.relatedProjectId,
+    this.associatedRoadmap,
   })  : creationDate = creationDate ?? DateTime.now().toIso8601String(),
         status = status ?? (isCompleted ? 'Completed' : 'Not Started'),
         _isCompleted = isCompleted || (status == 'Completed'),
@@ -120,6 +122,7 @@ class TaskModel {
       'early_reminder_minutes': earlyReminderMinutes,
       'related_skill_id': relatedSkillId,
       'related_project_id': relatedProjectId,
+      'associated_roadmap': associatedRoadmap,
     };
   }
 
@@ -155,6 +158,7 @@ class TaskModel {
       earlyReminderMinutes: map['early_reminder_minutes'] as int?,
       relatedSkillId: map['related_skill_id'] as int?,
       relatedProjectId: map['related_project_id'] as int?,
+      associatedRoadmap: map['associated_roadmap'] as String?,
     );
   }
 
@@ -179,6 +183,7 @@ class TaskModel {
     int? earlyReminderMinutes,
     int? relatedSkillId,
     int? relatedProjectId,
+    String? associatedRoadmap,
   }) {
     final newCompleted = isCompleted ?? (status != null ? status == 'Completed' : this.isCompleted);
     final newStatus = status ?? (isCompleted != null ? (isCompleted ? 'Completed' : 'In Progress') : this.status);
@@ -205,6 +210,7 @@ class TaskModel {
       earlyReminderMinutes: earlyReminderMinutes ?? this.earlyReminderMinutes,
       relatedSkillId: relatedSkillId ?? this.relatedSkillId,
       relatedProjectId: relatedProjectId ?? this.relatedProjectId,
+      associatedRoadmap: associatedRoadmap ?? this.associatedRoadmap,
     );
   }
 }

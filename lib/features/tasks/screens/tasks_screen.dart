@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/widgets/custom_card.dart';
@@ -12,8 +13,10 @@ import '../../../core/utils/date_formatter.dart';
 import '../../../core/notifications/notification_service.dart';
 import '../../../models/task_model.dart';
 import '../../../models/learning_goal.dart';
+import '../../../models/recurring_task.dart';
 import '../../../repositories/tasks_repository.dart';
 import '../../../repositories/app_notification_repository.dart';
+import '../../../repositories/recurring_task_repository.dart';
 import 'add_edit_task_dialog.dart';
 import 'add_edit_goal_dialog.dart';
 import '../../focus/screens/pomodoro_timer_screen.dart';
@@ -32,11 +35,14 @@ class TasksScreenState extends State<TasksScreen>
     with SingleTickerProviderStateMixin {
   final TasksRepository _repository = TasksRepository();
   final AppNotificationRepository _notifRepo = AppNotificationRepository();
+  final RecurringTaskRepository _recurringRepo = RecurringTaskRepository();
   final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _quickTaskController = TextEditingController();
 
   late TabController _tabController;
   List<TaskModel> _allTasks = [];
   List<LearningGoal> _learningGoals = [];
+  List<RecurringTask> _recurringTasks = [];
   bool _isLoading = true;
 
   // Filters & Sorting
@@ -53,7 +59,7 @@ class TasksScreenState extends State<TasksScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 6, vsync: this);
+    _tabController = TabController(length: 7, vsync: this);
     _tabController.addListener(() {
       if (!_tabController.indexIsChanging) {
         setState(() {});
@@ -70,6 +76,7 @@ class TasksScreenState extends State<TasksScreen>
   void dispose() {
     _tabController.dispose();
     _searchController.dispose();
+    _quickTaskController.dispose();
     super.dispose();
   }
 
@@ -84,12 +91,14 @@ class TasksScreenState extends State<TasksScreen>
     );
     final goals = await _repository.getLearningGoals();
     final unread = await _notifRepo.getUnreadCount();
+    final recurring = await _recurringRepo.getAllRecurringTasks();
 
     if (mounted) {
       setState(() {
         _allTasks = tasks;
         _learningGoals = goals;
         _unreadNotifications = unread;
+        _recurringTasks = recurring;
         _isLoading = false;
       });
     }
@@ -97,8 +106,10 @@ class TasksScreenState extends State<TasksScreen>
 
   List<TaskModel> _getFilteredTasksForTab(int tabIndex) {
     switch (tabIndex) {
-      case 1: // Today
+      case 0: // My Day
         return _allTasks.where((t) => t.isToday && !t.isCompleted).toList();
+      case 1: // All Tasks
+        return _allTasks;
       case 2: // Upcoming
         return _allTasks.where((t) => t.isUpcoming).toList();
       case 3: // Overdue
@@ -107,9 +118,177 @@ class TasksScreenState extends State<TasksScreen>
         return _allTasks.where((t) => t.isCompleted).toList();
       case 5: // Important (Urgent or High)
         return _allTasks.where((t) => t.isImportant && !t.isCompleted).toList();
-      case 0: // My Tasks (All)
+      case 6: // Recurring Tasks
+        return [];
       default:
         return _allTasks;
+    }
+  }
+
+  Future<void> _quickAddTask(String text) async {
+    final title = text.trim();
+    if (title.isEmpty) return;
+    _quickTaskController.clear();
+    HapticFeedback.lightImpact();
+
+    final now = DateTime.now();
+    final todayStr = DateFormat('yyyy-MM-dd').format(now);
+    final nextHour = now.add(const Duration(hours: 1));
+    final dueTimeStr =
+        '${nextHour.hour.toString().padLeft(2, '0')}:00';
+
+    final task = TaskModel(
+      title: title,
+      category: 'College',
+      priority: 'Medium',
+      dueDate: todayStr,
+      dueTime: dueTimeStr,
+      status: 'Not Started',
+    );
+
+    await _repository.addTask(task);
+    _loadData();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Added "$title" to Today\'s tasks!'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  Future<void> _postponeTask(TaskModel task) async {
+    final now = DateTime.now();
+    DateTime currentDue;
+    try {
+      currentDue = DateTime.parse(task.dueDate);
+    } catch (_) {
+      currentDue = now;
+    }
+
+    final option = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppColors.cardBackground,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Text(
+                  'Postpone: "${task.title}"',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.primaryText,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                leading: const Icon(Icons.schedule_rounded,
+                    color: AppColors.primaryPurple),
+                title: const Text('Postpone by 1 Hour'),
+                onTap: () => Navigator.pop(ctx, '1_hour'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.today_rounded,
+                    color: AppColors.primaryPurple),
+                title: const Text('Postpone to Tomorrow (same time)'),
+                onTap: () => Navigator.pop(ctx, 'tomorrow'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.next_week_rounded,
+                    color: AppColors.primaryPurple),
+                title: const Text('Postpone to Next Week'),
+                onTap: () => Navigator.pop(ctx, 'next_week'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.edit_calendar_rounded,
+                    color: AppColors.primaryPurple),
+                title: const Text('Pick Custom Date & Time'),
+                onTap: () => Navigator.pop(ctx, 'custom'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (option == null) return;
+
+    DateTime newDue = currentDue;
+    if (option == '1_hour') {
+      newDue = now.add(const Duration(hours: 1));
+    } else if (option == 'tomorrow') {
+      newDue = currentDue.add(const Duration(days: 1));
+    } else if (option == 'next_week') {
+      newDue = currentDue.add(const Duration(days: 7));
+    } else if (option == 'custom') {
+      final pickedDate = await showDatePicker(
+        context: context,
+        initialDate: currentDue.isAfter(now) ? currentDue : now,
+        firstDate: now,
+        lastDate: DateTime(2030),
+      );
+      if (pickedDate != null && mounted) {
+        final pickedTime = await showTimePicker(
+          context: context,
+          initialTime:
+              TimeOfDay(hour: currentDue.hour, minute: currentDue.minute),
+        );
+        newDue = DateTime(
+          pickedDate.year,
+          pickedDate.month,
+          pickedDate.day,
+          pickedTime?.hour ?? currentDue.hour,
+          pickedTime?.minute ?? currentDue.minute,
+        );
+      } else {
+        return;
+      }
+    }
+
+    final newDueTimeStr =
+        '${newDue.hour.toString().padLeft(2, '0')}:${newDue.minute.toString().padLeft(2, '0')}';
+    final updatedTask = task.copyWith(
+      dueDate: newDue.toIso8601String(),
+      dueTime: newDueTimeStr,
+      status: 'In Progress',
+      isCompleted: false,
+    );
+
+    await _repository.updateTask(updatedTask);
+    if (task.id != null && task.reminderDateTime != null) {
+      try {
+        await NotificationService.instance.scheduleTaskReminder(
+          id: task.id!,
+          title: updatedTask.title,
+          description: updatedTask.description,
+          dueDateTime: newDue,
+          earlyMinutes: updatedTask.earlyReminderMinutes,
+          category: updatedTask.category,
+        );
+      } catch (_) {}
+    }
+
+    _loadData();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+              'Postponed to ${DateFormat('MMM d, h:mm a').format(newDue)}'),
+        ),
+      );
     }
   }
 
@@ -500,10 +679,10 @@ class TasksScreenState extends State<TasksScreen>
           labelStyle:
               const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
           tabs: [
-            Tab(text: 'My Tasks (${_allTasks.length})'),
             Tab(
                 text:
-                    'Today (${_allTasks.where((t) => t.isToday && !t.isCompleted).length})'),
+                    'My Day (${_allTasks.where((t) => t.isToday && !t.isCompleted).length})'),
+            Tab(text: 'All Tasks (${_allTasks.length})'),
             Tab(
                 text:
                     'Upcoming (${_allTasks.where((t) => t.isUpcoming).length})'),
@@ -516,6 +695,7 @@ class TasksScreenState extends State<TasksScreen>
             Tab(
                 text:
                     'Important (${_allTasks.where((t) => t.isImportant && !t.isCompleted).length})'),
+            Tab(text: 'Recurring (${_recurringTasks.length})'),
           ],
         ),
       ),
@@ -618,6 +798,12 @@ class TasksScreenState extends State<TasksScreen>
                       const SizedBox(height: 12),
                     ],
 
+                    // 1-Tap Quick Task Bar
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                      child: _buildQuickTaskBar(),
+                    ),
+
                     // Search Bar
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
@@ -679,26 +865,29 @@ class TasksScreenState extends State<TasksScreen>
                     ),
                     const SizedBox(height: 10),
 
-                    // Task Items List
-                    currentTasks.isEmpty
-                        ? EmptyStateWidget(
-                            icon: Icons.checklist_rounded,
-                            title: 'No Tasks in this Tab',
-                            description:
-                                'Add daily study sessions, assignment deadlines, or interview practice to keep progressing.',
-                            actionLabel: 'Add Task',
-                            onAction: _addTask,
-                          )
-                        : ListView.builder(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            itemCount: currentTasks.length,
-                            itemBuilder: (context, index) {
-                              final task = currentTasks[index];
-                              return _buildTaskCard(task);
-                            },
-                          ),
+                    // Task Items List or Recurring Tab
+                    if (_tabController.index == 6)
+                      _buildRecurringTasksSection()
+                    else if (currentTasks.isEmpty)
+                      EmptyStateWidget(
+                        icon: Icons.checklist_rounded,
+                        title: 'No Tasks in this Tab',
+                        description:
+                            'Add daily study sessions, assignment deadlines, or interview practice to keep progressing.',
+                        actionLabel: 'Add Task',
+                        onAction: _addTask,
+                      )
+                    else
+                      ListView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        itemCount: currentTasks.length,
+                        itemBuilder: (context, index) {
+                          final task = currentTasks[index];
+                          return _buildTaskCard(task);
+                        },
+                      ),
                   ],
                 ),
               ),
@@ -1130,6 +1319,8 @@ class TasksScreenState extends State<TasksScreen>
             onSelected: (action) {
               if (action == 'focus') {
                 _startFocusTimer(task);
+              } else if (action == 'postpone') {
+                _postponeTask(task);
               } else if (action == 'duplicate') {
                 _duplicateTask(task);
               } else if (action == 'edit') {
@@ -1141,6 +1332,17 @@ class TasksScreenState extends State<TasksScreen>
               }
             },
             itemBuilder: (context) => [
+              const PopupMenuItem(
+                value: 'postpone',
+                child: Row(
+                  children: [
+                    Icon(Icons.schedule_send_rounded,
+                        size: 16, color: AppColors.primaryPurple),
+                    SizedBox(width: 8),
+                    Text('Postpone Deadline', style: TextStyle(fontSize: 13)),
+                  ],
+                ),
+              ),
               const PopupMenuItem(
                 value: 'focus',
                 child: Row(
@@ -1198,6 +1400,235 @@ class TasksScreenState extends State<TasksScreen>
                     SizedBox(width: 8),
                     Text('Delete',
                         style: TextStyle(color: AppColors.error, fontSize: 13)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQuickTaskBar() {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.cardBackground,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border, width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primaryPurple.withValues(alpha: 0.05),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      child: Row(
+        children: [
+          const Icon(Icons.bolt_rounded, size: 20, color: AppColors.primaryPurple),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+              controller: _quickTaskController,
+              decoration: const InputDecoration(
+                hintText: 'Quick Add to Today... (e.g. Solve 2 LeetCode)',
+                hintStyle: TextStyle(
+                  fontSize: 13,
+                  color: AppColors.mutedText,
+                ),
+                border: InputBorder.none,
+                isDense: true,
+              ),
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.primaryText,
+              ),
+              onSubmitted: _quickAddTask,
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.add_circle, color: AppColors.primaryPurple, size: 24),
+            tooltip: 'Add to My Day',
+            onPressed: () => _quickAddTask(_quickTaskController.text),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRecurringTasksSection() {
+    if (_recurringTasks.isEmpty) {
+      return EmptyStateWidget(
+        icon: Icons.repeat_rounded,
+        title: 'No Recurring Tasks',
+        description:
+            'Set up daily coding habits, weekly subject reviews, or recurring placement milestones.',
+        actionLabel: 'Add Recurring Rule',
+        onAction: () async {
+          final res = await showDialog<TaskModel>(
+            context: context,
+            builder: (_) =>
+                const AddEditTaskDialog(initialRepeatFrequency: 'Daily'),
+          );
+          if (res != null) {
+            _loadData();
+          }
+        },
+      );
+    }
+
+    return ListView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      itemCount: _recurringTasks.length,
+      itemBuilder: (context, index) {
+        final rt = _recurringTasks[index];
+        return _buildRecurringCard(rt);
+      },
+    );
+  }
+
+  Widget _buildRecurringCard(RecurringTask rt) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.cardBackground,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: rt.isActive ? AppColors.border : AppColors.border.withValues(alpha: 0.4),
+          width: 1,
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: rt.isActive
+                  ? AppColors.primaryPurple.withValues(alpha: 0.1)
+                  : Colors.grey.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(
+              Icons.repeat_rounded,
+              color: rt.isActive ? AppColors.primaryPurple : AppColors.mutedText,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  rt.title,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.bold,
+                    color: rt.isActive ? AppColors.primaryText : AppColors.mutedText,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.secondaryCard,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        'Every ${rt.frequency}${rt.dueTime != null ? " at ${rt.dueTime}" : ""}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primaryPurple,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.secondaryCard,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        rt.category,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.secondaryText,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Switch(
+            value: rt.isActive,
+            activeColor: AppColors.primaryPurple,
+            onChanged: (val) async {
+              if (rt.id != null) {
+                await _recurringRepo.toggleActive(rt.id!, rt.isActive);
+                _loadData();
+              }
+            },
+          ),
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert, size: 18, color: AppColors.secondaryText),
+            onSelected: (val) async {
+              if (val == 'delete' && rt.id != null) {
+                await _recurringRepo.deleteRecurringTask(rt.id!);
+                _loadData();
+              } else if (val == 'run_now') {
+                final now = DateTime.now();
+                final todayStr = DateFormat('yyyy-MM-dd').format(now);
+                final task = TaskModel(
+                  title: rt.title,
+                  description: rt.description,
+                  category: rt.category,
+                  priority: rt.priority,
+                  dueDate: todayStr,
+                  dueTime: rt.dueTime ?? '18:00',
+                  status: 'Not Started',
+                );
+                await _repository.addTask(task);
+                _loadData();
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Created task for Today from "${rt.title}"')),
+                  );
+                }
+              }
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(
+                value: 'run_now',
+                child: Row(
+                  children: [
+                    Icon(Icons.play_arrow_rounded, size: 16, color: AppColors.primaryPurple),
+                    SizedBox(width: 8),
+                    Text('Generate for Today Now', style: TextStyle(fontSize: 13)),
+                  ],
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'delete',
+                child: Row(
+                  children: [
+                    Icon(Icons.delete_rounded, size: 16, color: AppColors.error),
+                    SizedBox(width: 8),
+                    Text('Delete Rule', style: TextStyle(color: AppColors.error, fontSize: 13)),
                   ],
                 ),
               ),

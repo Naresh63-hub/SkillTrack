@@ -14,8 +14,14 @@ import '../../../services/draft_service.dart';
 class AddEditTaskDialog extends StatefulWidget {
   final TaskModel? task;
   final DateTime? initialDueDate;
+  final String? initialRepeatFrequency;
 
-  const AddEditTaskDialog({super.key, this.task, this.initialDueDate});
+  const AddEditTaskDialog({
+    super.key,
+    this.task,
+    this.initialDueDate,
+    this.initialRepeatFrequency,
+  });
 
   @override
   State<AddEditTaskDialog> createState() => _AddEditTaskDialogState();
@@ -47,6 +53,7 @@ class _AddEditTaskDialogState extends State<AddEditTaskDialog>
   List<String> _tags = [];
   int? _relatedSkillId;
   int? _relatedProjectId;
+  String? _associatedRoadmap;
   List<Skill> _availableSkills = [];
   List<Project> _availableProjects = [];
 
@@ -66,10 +73,12 @@ class _AddEditTaskDialogState extends State<AddEditTaskDialog>
     _category = t?.category ?? AppStrings.taskCategories.first;
     _priority = t?.priority ?? 'Medium';
     _status = t?.status ?? 'Not Started';
-    _repeatFrequency = t?.repeatFrequency ?? 'None';
+    _repeatFrequency =
+        t?.repeatFrequency ?? widget.initialRepeatFrequency ?? 'None';
     _tags = t != null ? List<String>.from(t.tags) : [];
     _relatedSkillId = t?.relatedSkillId;
     _relatedProjectId = t?.relatedProjectId;
+    _associatedRoadmap = t?.associatedRoadmap;
 
     if (t?.startDate != null && t!.startDate!.isNotEmpty) {
       try {
@@ -623,6 +632,52 @@ class _AddEditTaskDialogState extends State<AddEditTaskDialog>
                     onChanged: (v) => setState(() => _relatedProjectId = v),
                   ),
                 ],
+                const SizedBox(height: 10),
+
+                // Associated Roadmap (Optional)
+                DropdownButtonFormField<String?>(
+                  value: _associatedRoadmap,
+                  dropdownColor: AppColors.cardBackground,
+                  isExpanded: true,
+                  style: const TextStyle(
+                      color: AppColors.primaryText, fontSize: 12),
+                  decoration: const InputDecoration(
+                    labelText: 'Associated Roadmap (Optional)',
+                    prefixIcon: Icon(Icons.alt_route_rounded,
+                        size: 16, color: AppColors.mutedText),
+                  ),
+                  items: const [
+                    DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text('None', overflow: TextOverflow.ellipsis),
+                    ),
+                    DropdownMenuItem<String?>(
+                      value: 'Python Developer',
+                      child: Text('Python Developer', overflow: TextOverflow.ellipsis),
+                    ),
+                    DropdownMenuItem<String?>(
+                      value: 'Java Developer',
+                      child: Text('Java Developer', overflow: TextOverflow.ellipsis),
+                    ),
+                    DropdownMenuItem<String?>(
+                      value: 'Flutter Developer',
+                      child: Text('Flutter Developer', overflow: TextOverflow.ellipsis),
+                    ),
+                    DropdownMenuItem<String?>(
+                      value: 'Full Stack Developer',
+                      child: Text('Full Stack Developer', overflow: TextOverflow.ellipsis),
+                    ),
+                    DropdownMenuItem<String?>(
+                      value: 'Data Analyst',
+                      child: Text('Data Analyst', overflow: TextOverflow.ellipsis),
+                    ),
+                    DropdownMenuItem<String?>(
+                      value: 'AI/ML Engineer',
+                      child: Text('AI/ML Engineer', overflow: TextOverflow.ellipsis),
+                    ),
+                  ],
+                  onChanged: (v) => setState(() => _associatedRoadmap = v),
+                ),
                 const SizedBox(height: 12),
 
                 // Tags Input & Chips
@@ -747,6 +802,7 @@ class _AddEditTaskDialogState extends State<AddEditTaskDialog>
                           runSpacing: 6,
                           children: [
                             _buildReminderChip(0, 'At due time'),
+                            _buildReminderChip(5, '5 min before'),
                             _buildReminderChip(15, '15 min before'),
                             _buildReminderChip(30, '30 min before'),
                             _buildReminderChip(60, '1 hour before'),
@@ -912,6 +968,7 @@ class _AddEditTaskDialogState extends State<AddEditTaskDialog>
       earlyReminderMinutes: primaryEarlyMin,
       relatedSkillId: _relatedSkillId,
       relatedProjectId: _relatedProjectId,
+      associatedRoadmap: _associatedRoadmap,
       creationDate: widget.task?.creationDate,
     );
 

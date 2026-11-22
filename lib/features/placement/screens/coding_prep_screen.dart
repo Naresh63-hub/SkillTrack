@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/custom_card.dart';
 import '../../../core/widgets/progress_bar.dart';
 import '../../../core/widgets/confirm_dialog.dart';
 import '../../../models/placement_topic.dart';
+import '../../../models/task_model.dart';
 import '../../../repositories/placement_repository.dart';
+import '../../../repositories/tasks_repository.dart';
 import 'add_edit_topic_dialog.dart';
 
 class CodingPrepScreen extends StatefulWidget {
@@ -162,6 +165,32 @@ class _CodingPrepScreenState extends State<CodingPrepScreen> {
         const SnackBar(
           content: Text('Standard DSA topics added to your tracker! 🚀'),
           backgroundColor: AppColors.success,
+        ),
+      );
+    }
+  }
+
+  Future<void> _scheduleRevisionTask(PlacementTopic topic) async {
+    final now = DateTime.now();
+    final todayStr = DateFormat('yyyy-MM-dd').format(now);
+    final task = TaskModel(
+      title: 'DSA Practice: ${topic.topicName}',
+      description:
+          'Solve 2-3 interview problems on ${topic.topicName}. Difficulty target: ${topic.difficultyLevel}.',
+      category: 'DSA',
+      priority: topic.completionStatus == 'Needs Revision' ? 'High' : 'Medium',
+      dueDate: todayStr,
+      dueTime: '20:00',
+      status: 'Not Started',
+    );
+    await TasksRepository().addTask(task);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+              'Scheduled "${topic.topicName}" practice in your Central Planner!'),
+          backgroundColor: AppColors.success,
+          duration: const Duration(seconds: 2),
         ),
       );
     }
@@ -412,13 +441,28 @@ class _CodingPrepScreenState extends State<CodingPrepScreen> {
                 constraints: const BoxConstraints(),
                 color: AppColors.secondaryBackground,
                 onSelected: (action) {
-                  if (action == 'edit') {
+                  if (action == 'schedule') {
+                    _scheduleRevisionTask(topic);
+                  } else if (action == 'edit') {
                     _editTopic(topic);
                   } else if (action == 'delete') {
                     _deleteTopic(topic);
                   }
                 },
                 itemBuilder: (context) => [
+                  const PopupMenuItem(
+                    value: 'schedule',
+                    child: Row(
+                      children: [
+                        Icon(Icons.calendar_today_rounded,
+                            size: 15, color: AppColors.primaryPurple),
+                        SizedBox(width: 8),
+                        Text('Schedule in Planner',
+                            style: TextStyle(
+                                color: AppColors.primaryText, fontSize: 13)),
+                      ],
+                    ),
+                  ),
                   const PopupMenuItem(
                     value: 'edit',
                     child: Text('Edit',

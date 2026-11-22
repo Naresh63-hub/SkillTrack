@@ -8,7 +8,10 @@ import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/confirm_dialog.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../models/job_application.dart';
+import '../../../models/task_model.dart';
 import '../../../repositories/placement_repository.dart';
+import '../../../repositories/tasks_repository.dart';
+import '../../../core/notifications/notification_service.dart';
 import 'add_edit_application_dialog.dart';
 
 class JobApplicationsScreen extends StatefulWidget {
@@ -58,6 +61,7 @@ class _JobApplicationsScreenState extends State<JobApplicationsScreen> {
 
     if (newApp != null) {
       await _repository.addJobApplication(newApp);
+      await _syncApplicationToPlanner(newApp);
       _loadApplications();
     }
   }
@@ -70,7 +74,71 @@ class _JobApplicationsScreenState extends State<JobApplicationsScreen> {
 
     if (updated != null) {
       await _repository.updateJobApplication(updated);
+      await _syncApplicationToPlanner(updated);
       _loadApplications();
+    }
+  }
+
+  Future<void> _syncApplicationToPlanner(JobApplication app) async {
+    final tasksRepo = TasksRepository();
+    // 1. Deadline sync
+    if (app.applicationDeadline != null &&
+        app.applicationDeadline!.trim().isNotEmpty) {
+      final deadlineStr = app.applicationDeadline!.split('T').first;
+      final task = TaskModel(
+        title: 'Application Deadline: ${app.companyName} (${app.role})',
+        description:
+            'Prepare resume, portfolio, and submit job application for ${app.role} at ${app.companyName}.',
+        category: 'Placement Preparation',
+        priority: 'High',
+        dueDate: deadlineStr,
+        dueTime: '17:00',
+        status: 'Not Started',
+      );
+      final id = await tasksRepo.addTask(task);
+      final dt = DateTime.tryParse(deadlineStr);
+      if (dt != null && dt.isAfter(DateTime.now()) && id > 0) {
+        try {
+          await NotificationService.instance.scheduleTaskReminder(
+            id: id,
+            title: 'Deadline Approaching: ${app.companyName}',
+            description: 'Application for ${app.role} is due today!',
+            dueDateTime: DateTime(dt.year, dt.month, dt.day, 17, 0),
+            earlyMinutes: 60,
+            category: 'Placement Preparation',
+          );
+        } catch (_) {}
+      }
+    }
+
+    // 2. Interview sync
+    if (app.interviewDate != null && app.interviewDate!.trim().isNotEmpty) {
+      final interviewStr = app.interviewDate!.split('T').first;
+      final task = TaskModel(
+        title: 'Interview: ${app.companyName} (${app.role})',
+        description:
+            'Upcoming interview with ${app.companyName} for ${app.role}. Review STAR questions, DSA, and project notes.',
+        category: 'Placement Preparation',
+        priority: 'Urgent',
+        dueDate: interviewStr,
+        dueTime: '10:00',
+        status: 'Not Started',
+      );
+      final id = await tasksRepo.addTask(task);
+      final dt = DateTime.tryParse(interviewStr);
+      if (dt != null && dt.isAfter(DateTime.now()) && id > 0) {
+        try {
+          await NotificationService.instance.scheduleTaskReminder(
+            id: id,
+            title: 'Placement Interview: ${app.companyName}',
+            description:
+                'Your interview for ${app.role} is scheduled for today!',
+            dueDateTime: DateTime(dt.year, dt.month, dt.day, 10, 0),
+            earlyMinutes: 60,
+            category: 'Placement Preparation',
+          );
+        } catch (_) {}
+      }
     }
   }
 

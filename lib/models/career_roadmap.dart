@@ -63,6 +63,8 @@ class CareerRoadmap {
   final IconData icon;
   final List<RoadmapSkillItem> skills;
 
+  String get title => roleName;
+
   const CareerRoadmap({
     required this.id,
     required this.roleName,

@@ -9,7 +9,9 @@ import '../../../core/widgets/confirm_dialog.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../../core/utils/document_action_helper.dart';
 import '../../../models/certificate.dart';
+import '../../../models/task_model.dart';
 import '../../../repositories/certificates_repository.dart';
+import '../../../repositories/tasks_repository.dart';
 import 'add_edit_certificate_dialog.dart';
 import 'certificate_viewer_screen.dart';
 
@@ -60,6 +62,7 @@ class _CertificatesScreenState extends State<CertificatesScreen> {
 
     if (newCert != null) {
       await _repository.addCertificate(newCert);
+      await _syncCertToPlanner(newCert);
       _loadCertificates();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -77,12 +80,34 @@ class _CertificatesScreenState extends State<CertificatesScreen> {
 
     if (updated != null) {
       await _repository.updateCertificate(updated);
+      await _syncCertToPlanner(updated);
       _loadCertificates();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Certificate updated successfully')),
         );
       }
+    }
+  }
+
+  Future<void> _syncCertToPlanner(Certificate cert) async {
+    if (cert.expirationDate == null || cert.expirationDate!.trim().isEmpty) {
+      return;
+    }
+    final expStr = cert.expirationDate!.split('T').first;
+    final expDate = DateTime.tryParse(expStr);
+    if (expDate != null && expDate.isAfter(DateTime.now())) {
+      final task = TaskModel(
+        title: 'Renew Certificate: ${cert.name}',
+        description:
+            'Certification from ${cert.issuingOrganization} expires on $expStr. Complete renewal requirements before expiry date.',
+        category: 'Personal',
+        priority: 'Medium',
+        dueDate: expStr,
+        dueTime: '09:00',
+        status: 'Not Started',
+      );
+      await TasksRepository().addTask(task);
     }
   }
 

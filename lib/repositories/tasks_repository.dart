@@ -16,6 +16,8 @@ class TasksRepository {
     bool? isCompleted,
     String? status,
     String? searchQuery,
+    int? relatedProjectId,
+    String? associatedRoadmap,
     String sortBy = 'due_date_asc',
   }) async {
     final db = await _dbHelper.database;
@@ -43,6 +45,18 @@ class TasksRepository {
       final cCond = 'is_completed = ?';
       whereClause = whereClause == null ? cCond : '$whereClause AND $cCond';
       whereArgs.add(isCompleted ? 1 : 0);
+    }
+
+    if (relatedProjectId != null) {
+      final prCond = 'related_project_id = ?';
+      whereClause = whereClause == null ? prCond : '$whereClause AND $prCond';
+      whereArgs.add(relatedProjectId);
+    }
+
+    if (associatedRoadmap != null && associatedRoadmap.isNotEmpty) {
+      final rmCond = 'associated_roadmap = ?';
+      whereClause = whereClause == null ? rmCond : '$whereClause AND $rmCond';
+      whereArgs.add(associatedRoadmap);
     }
 
     if (searchQuery != null && searchQuery.trim().isNotEmpty) {

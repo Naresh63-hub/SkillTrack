@@ -62,6 +62,7 @@ import '../../planner/screens/smart_daily_planner_screen.dart';
 import '../../focus/screens/pomodoro_timer_screen.dart';
 import '../../calendar/screens/interactive_calendar_screen.dart';
 import '../../analytics/screens/productivity_analytics_screen.dart';
+import '../../habits/screens/habit_tracker_screen.dart';
 import '../../../repositories/app_notification_repository.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -233,6 +234,16 @@ class DashboardScreenState extends State<DashboardScreen> {
         .push(
           MaterialPageRoute(
             builder: (ctx) => const PomodoroTimerScreen(),
+          ),
+        )
+        .then((_) => _loadDashboardData());
+  }
+
+  void _openHabitTracker() {
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute(
+            builder: (ctx) => const HabitTrackerScreen(),
           ),
         )
         .then((_) => _loadDashboardData());
@@ -674,6 +685,11 @@ class DashboardScreenState extends State<DashboardScreen> {
           icon: Icons.timer_outlined,
           color: const Color(0xFF8B5CF6),
           onTap: _openFocusTimer),
+      QuickActionItem(
+          label: 'Habit Tracker',
+          icon: Icons.checklist_rtl_rounded,
+          color: const Color(0xFF10B981),
+          onTap: _openHabitTracker),
       QuickActionItem(
           label: 'Calendar',
           icon: Icons.calendar_month_rounded,

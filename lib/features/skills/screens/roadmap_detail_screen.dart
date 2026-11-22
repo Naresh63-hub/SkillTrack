@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/notifications/notification_service.dart';
 import '../../../models/career_roadmap.dart';
 import '../../../models/skill.dart';
+import '../../../models/task_model.dart';
 import '../../../services/roadmap_service.dart';
 import '../../../repositories/skills_repository.dart';
+import '../../../repositories/tasks_repository.dart';
 import 'skill_detail_screen.dart';
 
 /// The official Role-Based Skill Roadmap confirmation dialog.
@@ -218,6 +222,320 @@ class _RoadmapDetailScreenState extends State<RoadmapDetailScreen> {
     }
   }
 
+  Future<void> _scheduleSingleTopic(String topicName) async {
+    final now = DateTime.now();
+    final todayStr = DateFormat('yyyy-MM-dd').format(now);
+    final task = TaskModel(
+      title: 'Study: $topicName',
+      description:
+          'Roadmap topic from ${widget.roadmap.title}. Review core theory, documentation, and write exercises.',
+      category: 'Learning',
+      priority: 'Medium',
+      dueDate: todayStr,
+      dueTime: '18:00',
+      status: 'Not Started',
+      associatedRoadmap: widget.roadmap.title,
+    );
+    await TasksRepository().addTask(task);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Added "$topicName" to your Central Planner for Today!'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  Future<void> _showSchedulePlannerDialog() async {
+    DateTime startDate = DateTime.now();
+    int daysPerTopic = 1;
+    TimeOfDay reminderTime = const TimeOfDay(hour: 18, minute: 0);
+    bool enableReminders = true;
+
+    // Collect all topics from skills
+    final allTopics = <String>[];
+    for (final s in widget.roadmap.skills) {
+      if (!allTopics.contains(s.name)) {
+        allTopics.add(s.name);
+      }
+    }
+
+    if (allTopics.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('No topics available to schedule in this roadmap.')),
+      );
+      return;
+    }
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.cardBackground,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+            left: 20,
+            right: 20,
+            top: 20,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: AppColors.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryPurple.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(Icons.calendar_month_rounded,
+                        color: AppColors.primaryPurple, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Generate Study Schedule',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primaryText,
+                          ),
+                        ),
+                        Text(
+                          'Creates planner tasks for ${allTopics.length} topics in ${widget.roadmap.title}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.secondaryText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                'Learning Pace',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.primaryText,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  ChoiceChip(
+                    label: const Text('1 topic / day'),
+                    selected: daysPerTopic == 1,
+                    onSelected: (val) {
+                      if (val) setSheetState(() => daysPerTopic = 1);
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text('1 topic / 2 days'),
+                    selected: daysPerTopic == 2,
+                    onSelected: (val) {
+                      if (val) setSheetState(() => daysPerTopic = 2);
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text('1 topic / 3 days'),
+                    selected: daysPerTopic == 3,
+                    onSelected: (val) {
+                      if (val) setSheetState(() => daysPerTopic = 3);
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.event, size: 16),
+                      label: Text(
+                        'Start: ${DateFormat('MMM d').format(startDate)}',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      onPressed: () async {
+                        final picked = await showDatePicker(
+                          context: ctx,
+                          initialDate: startDate,
+                          firstDate: DateTime.now(),
+                          lastDate:
+                              DateTime.now().add(const Duration(days: 365)),
+                        );
+                        if (picked != null) {
+                          setSheetState(() => startDate = picked);
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.alarm, size: 16),
+                      label: Text(
+                        'Time: ${reminderTime.format(ctx)}',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      onPressed: () async {
+                        final picked = await showTimePicker(
+                          context: ctx,
+                          initialTime: reminderTime,
+                        );
+                        if (picked != null) {
+                          setSheetState(() => reminderTime = picked);
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: const Text('Daily Scheduled Reminders',
+                    style:
+                        TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                subtitle: const Text(
+                    'Get notified when each topic study session begins',
+                    style: TextStyle(fontSize: 11)),
+                value: enableReminders,
+                activeColor: AppColors.primaryPurple,
+                onChanged: (val) => setSheetState(() => enableReminders = val),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primaryPurple,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  icon: const Icon(Icons.check_circle_outline, size: 18),
+                  label: Text(
+                    'Schedule ${allTopics.length} Tasks in Planner',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  onPressed: () async {
+                    Navigator.pop(ctx);
+                    await _executeGenerateSchedule(
+                      allTopics: allTopics,
+                      startDate: startDate,
+                      daysPerTopic: daysPerTopic,
+                      reminderTime: reminderTime,
+                      enableReminders: enableReminders,
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _executeGenerateSchedule({
+    required List<String> allTopics,
+    required DateTime startDate,
+    required int daysPerTopic,
+    required TimeOfDay reminderTime,
+    required bool enableReminders,
+  }) async {
+    final tasksRepo = TasksRepository();
+    final timeStr =
+        '${reminderTime.hour.toString().padLeft(2, '0')}:${reminderTime.minute.toString().padLeft(2, '0')}';
+
+    int count = 0;
+    for (int i = 0; i < allTopics.length; i++) {
+      final topic = allTopics[i];
+      final targetDate = startDate.add(Duration(days: i * daysPerTopic));
+      final dateStr = DateFormat('yyyy-MM-dd').format(targetDate);
+
+      final task = TaskModel(
+        title: 'Learn: $topic',
+        description:
+            'Roadmap milestone for ${widget.roadmap.title}. Study key patterns, practice examples, and build project features.',
+        category: 'Learning',
+        priority: 'Medium',
+        dueDate: dateStr,
+        dueTime: timeStr,
+        associatedRoadmap: widget.roadmap.title,
+        status: 'Not Started',
+        earlyReminderMinutes: enableReminders ? 15 : null,
+      );
+
+      final taskId = await tasksRepo.addTask(task);
+      if (enableReminders && taskId > 0) {
+        final reminderDt = DateTime(
+          targetDate.year,
+          targetDate.month,
+          targetDate.day,
+          reminderTime.hour,
+          reminderTime.minute,
+        );
+        if (reminderDt.isAfter(DateTime.now())) {
+          try {
+            await NotificationService.instance.scheduleTaskReminder(
+              id: taskId,
+              title: 'Study Reminder: $topic',
+              description:
+                  'Time to practice $topic for your ${widget.roadmap.title} goal.',
+              dueDateTime: reminderDt,
+              earlyMinutes: 15,
+              category: 'Learning',
+            );
+          } catch (_) {}
+        }
+      }
+      count++;
+    }
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Success! Scheduled $count study sessions for "${widget.roadmap.title}" in your Planner.',
+          ),
+          backgroundColor: AppColors.success,
+          duration: const Duration(seconds: 4),
+        ),
+      );
+    }
+  }
+
   Future<void> _showAddCustomMilestoneDialog() async {
     final nameCtrl = TextEditingController();
     final descCtrl = TextEditingController();
@@ -419,6 +737,11 @@ class _RoadmapDetailScreenState extends State<RoadmapDetailScreen> {
         ),
         iconTheme: const IconThemeData(color: AppColors.roadmapText),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.calendar_month_rounded),
+            tooltip: 'Generate Study Schedule in Planner',
+            onPressed: _showSchedulePlannerDialog,
+          ),
           IconButton(
             icon: const Icon(Icons.add_task_rounded),
             tooltip: 'Add Custom Milestone',
@@ -1266,6 +1589,25 @@ class _RoadmapDetailScreenState extends State<RoadmapDetailScreen> {
                         );
                       }
                     }
+                  },
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.roadmapPrimary,
+                    side: const BorderSide(color: AppColors.border),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
+                  ),
+                  icon: const Icon(Icons.add_task_rounded, size: 18),
+                  label: const Text('Schedule Topic in Central Planner'),
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    _scheduleSingleTopic(item.name);
                   },
                 ),
               ),

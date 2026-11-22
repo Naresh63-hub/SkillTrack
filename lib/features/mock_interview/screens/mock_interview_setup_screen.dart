@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/custom_card.dart';
+import '../../../core/notifications/notification_service.dart';
 import '../../../models/mock_interview.dart';
+import '../../../models/task_model.dart';
 import '../../../repositories/mock_interview_repository.dart';
 import '../../../repositories/profile_repository.dart';
+import '../../../repositories/tasks_repository.dart';
 import '../../../services/mock_interview_service.dart';
 import 'mock_interview_session_screen.dart';
 import 'mock_interview_report_screen.dart';
@@ -87,6 +91,74 @@ class _MockInterviewSetupScreenState extends State<MockInterviewSetupScreen> {
           SnackBar(content: Text('Failed to start interview: $e')),
         );
       }
+    }
+  }
+
+  Future<void> _scheduleMockInterviewInPlanner() async {
+    final now = DateTime.now();
+    final pickedDate = await showDatePicker(
+      context: context,
+      initialDate: now,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 90)),
+    );
+    if (pickedDate == null || !mounted) return;
+
+    final pickedTime = await showTimePicker(
+      context: context,
+      initialTime: const TimeOfDay(hour: 17, minute: 0),
+    );
+    if (pickedTime == null || !mounted) return;
+
+    final dateStr = DateFormat('yyyy-MM-dd').format(pickedDate);
+    final timeStr =
+        '${pickedTime.hour.toString().padLeft(2, '0')}:${pickedTime.minute.toString().padLeft(2, '0')}';
+
+    final task = TaskModel(
+      title: 'Mock Interview: $_selectedRole ($_selectedMode)',
+      description:
+          'Practice verbal answers using STAR method. Target role: $_selectedRole. Mode: $_selectedMode.',
+      category: 'Placement Preparation',
+      priority: 'High',
+      dueDate: dateStr,
+      dueTime: timeStr,
+      status: 'Not Started',
+      earlyReminderMinutes: 15,
+    );
+
+    final taskId = await TasksRepository().addTask(task);
+    if (taskId > 0) {
+      final scheduledDt = DateTime(
+        pickedDate.year,
+        pickedDate.month,
+        pickedDate.day,
+        pickedTime.hour,
+        pickedTime.minute,
+      );
+      if (scheduledDt.isAfter(DateTime.now())) {
+        try {
+          await NotificationService.instance.scheduleTaskReminder(
+            id: taskId,
+            title: 'Mock Interview Starting Soon: $_selectedRole',
+            description:
+                'Get ready for your $_selectedMode mock interview session!',
+            dueDateTime: scheduledDt,
+            earlyMinutes: 15,
+            category: 'Placement Preparation',
+          );
+        } catch (_) {}
+      }
+    }
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Scheduled Mock Interview session for ${DateFormat('MMM d, h:mm a').format(DateTime(pickedDate.year, pickedDate.month, pickedDate.day, pickedTime.hour, pickedTime.minute))} in your Planner!',
+          ),
+          backgroundColor: AppColors.success,
+        ),
+      );
     }
   }
 
@@ -543,6 +615,23 @@ class _MockInterviewSetupScreenState extends State<MockInterviewSetupScreen> {
               label: Text(_isStarting
                   ? 'Preparing Questions...'
                   : 'Start AI Mock Interview (5 Questions)'),
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.primaryPurple,
+                side: const BorderSide(color: AppColors.border),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              onPressed: _scheduleMockInterviewInPlanner,
+              icon: const Icon(Icons.alarm_add_rounded, size: 18),
+              label: const Text('Schedule Practice Session in Planner'),
             ),
           ),
         ],
