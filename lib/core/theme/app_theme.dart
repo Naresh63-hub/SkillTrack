@@ -11,12 +11,20 @@ class AppTheme {
       colorScheme: const ColorScheme.light(
         primary: AppColors.primaryPurple,
         onPrimary: Colors.white,
+        primaryContainer: Color(0xFFEDE9FE),
+        onPrimaryContainer: AppColors.primaryPurple,
         secondary: AppColors.lightPurple,
         onSecondary: Colors.white,
+        secondaryContainer: Color(0xFFF3E8FF),
+        onSecondaryContainer: AppColors.brightAccent,
         tertiary: AppColors.gradientHighlight,
+        onTertiary: Colors.white,
         surface: AppColors.cardBackground,
         onSurface: AppColors.primaryText,
+        surfaceContainerHighest: Color(0xFFEDE9FE),
+        onSurfaceVariant: AppColors.secondaryText,
         outline: AppColors.border,
+        outlineVariant: AppColors.borderLight,
         error: AppColors.error,
         onError: Colors.white,
       ),
@@ -307,6 +315,14 @@ class AppTheme {
           }
           return AppColors.primaryText;
         }),
+        hourMinuteTextStyle: const TextStyle(
+          fontSize: 48,
+          fontWeight: FontWeight.bold,
+        ),
+        hourMinuteShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: AppColors.border, width: 1.2),
+        ),
         dayPeriodColor: WidgetStateColor.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
             return AppColors.primaryPurple;
@@ -319,7 +335,17 @@ class AppTheme {
           }
           return AppColors.primaryText;
         }),
-        dialBackgroundColor: AppColors.secondaryCard,
+        dayPeriodTextStyle: const TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.bold,
+        ),
+        dayPeriodBorderSide:
+            const BorderSide(color: AppColors.border, width: 1.2),
+        dayPeriodShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: AppColors.border, width: 1.2),
+        ),
+        dialBackgroundColor: const Color(0xFFF3E8FF),
         dialHandColor: AppColors.primaryPurple,
         dialTextColor: WidgetStateColor.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
@@ -327,6 +353,10 @@ class AppTheme {
           }
           return AppColors.primaryText;
         }),
+        dialTextStyle: const TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
         entryModeIconColor: AppColors.primaryPurple,
         timeSelectorSeparatorColor:
             WidgetStateColor.resolveWith((states) => AppColors.primaryText),
@@ -366,12 +396,20 @@ class AppTheme {
       colorScheme: const ColorScheme.dark(
         primary: Color(0xFF8B5CF6),
         onPrimary: Colors.white,
+        primaryContainer: Color(0xFF261B32),
+        onPrimaryContainer: Color(0xFFDDD6FE),
         secondary: Color(0xFFA78BFA),
         onSecondary: Colors.white,
+        secondaryContainer: Color(0xFF332047),
+        onSecondaryContainer: Color(0xFFDDD6FE),
         tertiary: Color(0xFFC084FC),
+        onTertiary: Colors.white,
         surface: Color(0xFF1C1722),
         onSurface: Colors.white,
+        surfaceContainerHighest: Color(0xFF261B32),
+        onSurfaceVariant: Color(0xFFA78BFA),
         outline: Color(0xFF493653),
+        outlineVariant: Color(0xFF332047),
         error: Color(0xFFEF4444),
         onError: Colors.white,
       ),
@@ -587,6 +625,14 @@ class AppTheme {
           }
           return Colors.white;
         }),
+        hourMinuteTextStyle: const TextStyle(
+          fontSize: 48,
+          fontWeight: FontWeight.bold,
+        ),
+        hourMinuteShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: Color(0xFF493653), width: 1.2),
+        ),
         dayPeriodColor: WidgetStateColor.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
             return const Color(0xFF8B5CF6);
@@ -599,6 +645,16 @@ class AppTheme {
           }
           return Colors.white;
         }),
+        dayPeriodTextStyle: const TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.bold,
+        ),
+        dayPeriodBorderSide:
+            const BorderSide(color: Color(0xFF493653), width: 1.2),
+        dayPeriodShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: Color(0xFF493653), width: 1.2),
+        ),
         dialBackgroundColor: const Color(0xFF261B32),
         dialHandColor: const Color(0xFF8B5CF6),
         dialTextColor: WidgetStateColor.resolveWith((states) {
@@ -607,6 +663,10 @@ class AppTheme {
           }
           return Colors.white;
         }),
+        dialTextStyle: const TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
         entryModeIconColor: const Color(0xFF8B5CF6),
         timeSelectorSeparatorColor:
             WidgetStateColor.resolveWith((states) => Colors.white),
