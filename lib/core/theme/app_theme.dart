@@ -222,6 +222,12 @@ class AppTheme {
           fontSize: 12,
           fontWeight: FontWeight.w600,
         ),
+        subHeaderForegroundColor: AppColors.primaryText,
+        toggleButtonTextStyle: const TextStyle(
+          color: AppColors.primaryText,
+          fontSize: 14,
+          fontWeight: FontWeight.bold,
+        ),
         weekdayStyle: const TextStyle(
           color: AppColors.secondaryText,
           fontWeight: FontWeight.w700,
@@ -230,13 +236,14 @@ class AppTheme {
         dayStyle: const TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w600,
+          color: AppColors.primaryText,
         ),
         dayForegroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
             return Colors.white;
           }
           if (states.contains(WidgetState.disabled)) {
-            return AppColors.mutedText.withValues(alpha: 0.4);
+            return AppColors.mutedText.withValues(alpha: 0.38);
           }
           return AppColors.primaryText;
         }),
@@ -246,8 +253,18 @@ class AppTheme {
           }
           return Colors.transparent;
         }),
-        todayForegroundColor:
-            const WidgetStatePropertyAll(AppColors.primaryPurple),
+        todayForegroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return Colors.white;
+          }
+          return AppColors.primaryPurple;
+        }),
+        todayBackgroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return AppColors.primaryPurple;
+          }
+          return Colors.transparent;
+        }),
         todayBorder:
             const BorderSide(color: AppColors.primaryPurple, width: 1.5),
         yearForegroundColor: WidgetStateProperty.resolveWith((states) {
@@ -267,21 +284,62 @@ class AppTheme {
           side: const BorderSide(color: AppColors.border, width: 1),
         ),
         dividerColor: AppColors.border,
+        cancelButtonStyle: TextButton.styleFrom(
+          foregroundColor: AppColors.primaryPurple,
+          textStyle: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        confirmButtonStyle: TextButton.styleFrom(
+          foregroundColor: AppColors.primaryPurple,
+          textStyle: const TextStyle(fontWeight: FontWeight.bold),
+        ),
       ),
       timePickerTheme: TimePickerThemeData(
         backgroundColor: AppColors.cardBackground,
-        hourMinuteColor: AppColors.secondaryCard,
-        hourMinuteTextColor: AppColors.primaryText,
-        dayPeriodColor: AppColors.secondaryCard,
-        dayPeriodTextColor: AppColors.primaryText,
+        hourMinuteColor: WidgetStateColor.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return AppColors.primaryPurple;
+          }
+          return AppColors.secondaryCard;
+        }),
+        hourMinuteTextColor: WidgetStateColor.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return Colors.white;
+          }
+          return AppColors.primaryText;
+        }),
+        dayPeriodColor: WidgetStateColor.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return AppColors.primaryPurple;
+          }
+          return AppColors.secondaryCard;
+        }),
+        dayPeriodTextColor: WidgetStateColor.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return Colors.white;
+          }
+          return AppColors.primaryText;
+        }),
         dialBackgroundColor: AppColors.secondaryCard,
         dialHandColor: AppColors.primaryPurple,
-        dialTextColor: AppColors.primaryText,
+        dialTextColor: WidgetStateColor.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return Colors.white;
+          }
+          return AppColors.primaryText;
+        }),
         entryModeIconColor: AppColors.primaryPurple,
         helpTextStyle: const TextStyle(
           color: AppColors.secondaryText,
           fontSize: 12.5,
           fontWeight: FontWeight.w600,
+        ),
+        cancelButtonStyle: TextButton.styleFrom(
+          foregroundColor: AppColors.primaryPurple,
+          textStyle: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        confirmButtonStyle: TextButton.styleFrom(
+          foregroundColor: AppColors.primaryPurple,
+          textStyle: const TextStyle(fontWeight: FontWeight.bold),
         ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),
@@ -436,6 +494,12 @@ class AppTheme {
           fontSize: 12,
           fontWeight: FontWeight.w600,
         ),
+        subHeaderForegroundColor: Colors.white,
+        toggleButtonTextStyle: const TextStyle(
+          color: Colors.white,
+          fontSize: 14,
+          fontWeight: FontWeight.bold,
+        ),
         weekdayStyle: const TextStyle(
           color: Color(0xFFA78BFA),
           fontWeight: FontWeight.w700,
@@ -444,6 +508,7 @@ class AppTheme {
         dayStyle: const TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w600,
+          color: Colors.white,
         ),
         dayForegroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
@@ -460,8 +525,18 @@ class AppTheme {
           }
           return Colors.transparent;
         }),
-        todayForegroundColor:
-            const WidgetStatePropertyAll(Color(0xFFA78BFA)),
+        todayForegroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return Colors.white;
+          }
+          return const Color(0xFFA78BFA);
+        }),
+        todayBackgroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return const Color(0xFF8B5CF6);
+          }
+          return Colors.transparent;
+        }),
         todayBorder:
             const BorderSide(color: Color(0xFF8B5CF6), width: 1.5),
         yearForegroundColor: WidgetStateProperty.resolveWith((states) {
@@ -481,21 +556,62 @@ class AppTheme {
           side: const BorderSide(color: Color(0xFF493653), width: 1),
         ),
         dividerColor: const Color(0xFF493653),
+        cancelButtonStyle: TextButton.styleFrom(
+          foregroundColor: const Color(0xFFA78BFA),
+          textStyle: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        confirmButtonStyle: TextButton.styleFrom(
+          foregroundColor: const Color(0xFFA78BFA),
+          textStyle: const TextStyle(fontWeight: FontWeight.bold),
+        ),
       ),
       timePickerTheme: TimePickerThemeData(
         backgroundColor: const Color(0xFF1C1722),
-        hourMinuteColor: const Color(0xFF261B32),
-        hourMinuteTextColor: Colors.white,
-        dayPeriodColor: const Color(0xFF261B32),
-        dayPeriodTextColor: Colors.white,
+        hourMinuteColor: WidgetStateColor.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return const Color(0xFF8B5CF6);
+          }
+          return const Color(0xFF261B32);
+        }),
+        hourMinuteTextColor: WidgetStateColor.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return Colors.white;
+          }
+          return Colors.white;
+        }),
+        dayPeriodColor: WidgetStateColor.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return const Color(0xFF8B5CF6);
+          }
+          return const Color(0xFF261B32);
+        }),
+        dayPeriodTextColor: WidgetStateColor.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return Colors.white;
+          }
+          return Colors.white;
+        }),
         dialBackgroundColor: const Color(0xFF261B32),
         dialHandColor: const Color(0xFF8B5CF6),
-        dialTextColor: Colors.white,
+        dialTextColor: WidgetStateColor.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return Colors.white;
+          }
+          return Colors.white;
+        }),
         entryModeIconColor: const Color(0xFF8B5CF6),
         helpTextStyle: const TextStyle(
           color: Color(0xFF82798D),
           fontSize: 12.5,
           fontWeight: FontWeight.w600,
+        ),
+        cancelButtonStyle: TextButton.styleFrom(
+          foregroundColor: const Color(0xFFA78BFA),
+          textStyle: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        confirmButtonStyle: TextButton.styleFrom(
+          foregroundColor: const Color(0xFFA78BFA),
+          textStyle: const TextStyle(fontWeight: FontWeight.bold),
         ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),

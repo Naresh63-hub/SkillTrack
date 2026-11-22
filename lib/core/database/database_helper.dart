@@ -10,7 +10,7 @@ class DatabaseHelper {
   DatabaseHelper._internal();
 
   static const String _dbName = 'skilltrack_app.db';
-  static const int _dbVersion = 3;
+  static const int _dbVersion = 4;
 
   Future<Database> get database async {
     if (_database != null) return _database!;
@@ -28,6 +28,7 @@ class DatabaseHelper {
       );
       await _ensureV2Tables(db);
       await _ensureV3Tables(db);
+      await _ensureV4Tables(db);
       return db;
     }
 
@@ -49,6 +50,7 @@ class DatabaseHelper {
     );
     await _ensureV2Tables(db);
     await _ensureV3Tables(db);
+    await _ensureV4Tables(db);
     return db;
   }
 
@@ -146,6 +148,13 @@ class DatabaseHelper {
         priority TEXT NOT NULL,
         creation_date TEXT NOT NULL,
         due_date TEXT NOT NULL,
+        start_date TEXT,
+        start_time TEXT,
+        due_time TEXT,
+        estimated_duration_minutes INTEGER DEFAULT 30,
+        repeat_frequency TEXT DEFAULT 'None',
+        status TEXT NOT NULL DEFAULT 'Not Started',
+        tags TEXT,
         is_completed INTEGER NOT NULL DEFAULT 0,
         completed_at TEXT,
         reminder_date_time TEXT,
@@ -266,6 +275,9 @@ class DatabaseHelper {
 
     // Create v3 tables (Notes & Study Planner)
     await _executeCreateV3(db);
+
+    // Create v4 tables (Productivity, Focus, Recurring & Notifications)
+    await _executeCreateV4(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -274,6 +286,9 @@ class DatabaseHelper {
     }
     if (oldVersion < 3) {
       await _ensureV3Tables(db);
+    }
+    if (oldVersion < 4) {
+      await _ensureV4Tables(db);
     }
   }
 
@@ -518,10 +533,138 @@ class DatabaseHelper {
     } catch (_) {}
   }
 
+  static Future<void> _executeCreateV4(dynamic executor) async {
+    // 23. task_reminders table
+    await executor.execute('''
+      CREATE TABLE IF NOT EXISTS task_reminders (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        task_id INTEGER NOT NULL,
+        notification_id INTEGER NOT NULL,
+        reminder_date_time TEXT NOT NULL,
+        minutes_before INTEGER,
+        repeat_interval TEXT,
+        is_triggered INTEGER NOT NULL DEFAULT 0,
+        FOREIGN KEY (task_id) REFERENCES tasks (id) ON DELETE CASCADE
+      )
+    ''');
+
+    // 24. recurring_tasks table
+    await executor.execute('''
+      CREATE TABLE IF NOT EXISTS recurring_tasks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        description TEXT,
+        category TEXT NOT NULL,
+        priority TEXT NOT NULL,
+        frequency TEXT NOT NULL,
+        custom_interval_days INTEGER DEFAULT 1,
+        start_date TEXT NOT NULL,
+        due_time TEXT,
+        last_generated_date TEXT,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        tags TEXT
+      )
+    ''');
+
+    // 25. focus_sessions table
+    await executor.execute('''
+      CREATE TABLE IF NOT EXISTS focus_sessions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        task_id INTEGER,
+        task_title TEXT,
+        duration_minutes INTEGER NOT NULL,
+        started_at TEXT NOT NULL,
+        completed_at TEXT NOT NULL,
+        session_type TEXT NOT NULL,
+        notes TEXT,
+        FOREIGN KEY (task_id) REFERENCES tasks (id) ON DELETE SET NULL
+      )
+    ''');
+
+    // 26. daily_goals table
+    await executor.execute('''
+      CREATE TABLE IF NOT EXISTS daily_goals (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        target_date TEXT NOT NULL,
+        goal_text TEXT NOT NULL,
+        target_minutes INTEGER NOT NULL DEFAULT 0,
+        completed_minutes INTEGER NOT NULL DEFAULT 0,
+        is_completed INTEGER NOT NULL DEFAULT 0,
+        priority INTEGER NOT NULL DEFAULT 1
+      )
+    ''');
+
+    // 27. notifications table
+    await executor.execute('''
+      CREATE TABLE IF NOT EXISTS notifications (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        message TEXT NOT NULL,
+        category TEXT NOT NULL,
+        payload TEXT,
+        created_at TEXT NOT NULL,
+        is_read INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+
+    // V4 Indexes
+    await executor.execute(
+        'CREATE INDEX IF NOT EXISTS idx_task_reminders_task ON task_reminders (task_id);');
+    await executor.execute(
+        'CREATE INDEX IF NOT EXISTS idx_task_reminders_notif ON task_reminders (notification_id);');
+    await executor.execute(
+        'CREATE INDEX IF NOT EXISTS idx_recurring_tasks_active ON recurring_tasks (is_active);');
+    await executor.execute(
+        'CREATE INDEX IF NOT EXISTS idx_focus_sessions_started ON focus_sessions (started_at);');
+    await executor.execute(
+        'CREATE INDEX IF NOT EXISTS idx_daily_goals_target ON daily_goals (target_date);');
+    await executor.execute(
+        'CREATE INDEX IF NOT EXISTS idx_notifications_created ON notifications (created_at);');
+    await executor.execute(
+        'CREATE INDEX IF NOT EXISTS idx_notifications_is_read ON notifications (is_read);');
+    try {
+      await executor.execute(
+          'CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks (status);');
+    } catch (_) {}
+  }
+
+  Future<void> _ensureV4Tables(Database db) async {
+    try {
+      await db.execute('ALTER TABLE tasks ADD COLUMN start_date TEXT;');
+    } catch (_) {}
+    try {
+      await db.execute('ALTER TABLE tasks ADD COLUMN start_time TEXT;');
+    } catch (_) {}
+    try {
+      await db.execute('ALTER TABLE tasks ADD COLUMN due_time TEXT;');
+    } catch (_) {}
+    try {
+      await db.execute(
+          'ALTER TABLE tasks ADD COLUMN estimated_duration_minutes INTEGER DEFAULT 30;');
+    } catch (_) {}
+    try {
+      await db.execute(
+          "ALTER TABLE tasks ADD COLUMN repeat_frequency TEXT DEFAULT 'None';");
+    } catch (_) {}
+    try {
+      await db.execute(
+          "ALTER TABLE tasks ADD COLUMN status TEXT DEFAULT 'Not Started';");
+    } catch (_) {}
+    try {
+      await db.execute('ALTER TABLE tasks ADD COLUMN tags TEXT;');
+    } catch (_) {}
+    await _executeCreateV4(db);
+  }
+
   /// Clears all application data from the SQLite tables.
   Future<void> clearAllData() async {
     final db = await database;
     await db.transaction((txn) async {
+      await txn.delete('notifications');
+      await txn.delete('daily_goals');
+      await txn.delete('focus_sessions');
+      await txn.delete('recurring_tasks');
+      await txn.delete('task_reminders');
       await txn.delete('planner_events');
       await txn.delete('notes');
       await txn.delete('career_chat_messages');

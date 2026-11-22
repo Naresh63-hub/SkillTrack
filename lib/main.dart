@@ -10,6 +10,7 @@ import 'core/notifications/notification_service.dart';
 import 'features/portfolio/screens/public_portfolio_screen.dart';
 import 'models/student_profile.dart';
 import 'repositories/profile_repository.dart';
+import 'repositories/recurring_task_repository.dart';
 import 'services/supabase_auth_service.dart';
 
 void main() async {
@@ -45,6 +46,9 @@ void main() async {
       ProfileRepository()
           .getProfile()
           .catchError((_) => StudentProfile(name: '')),
+      RecurringTaskRepository()
+          .generatePendingTasks()
+          .catchError((_) => 0),
     ]);
 
     final prefs = results[2] as SharedPreferences;

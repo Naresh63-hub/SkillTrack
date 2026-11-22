@@ -13,9 +13,13 @@ import '../../../core/notifications/notification_service.dart';
 import '../../../models/task_model.dart';
 import '../../../models/learning_goal.dart';
 import '../../../repositories/tasks_repository.dart';
+import '../../../repositories/app_notification_repository.dart';
 import 'add_edit_task_dialog.dart';
 import 'add_edit_goal_dialog.dart';
-import '../../notes_planner/screens/notes_planner_hub_screen.dart';
+import '../../focus/screens/pomodoro_timer_screen.dart';
+import '../../calendar/screens/interactive_calendar_screen.dart';
+import '../../notifications/screens/notification_center_screen.dart';
+import '../../analytics/screens/productivity_analytics_screen.dart';
 
 class TasksScreen extends StatefulWidget {
   const TasksScreen({super.key});
@@ -27,18 +31,29 @@ class TasksScreen extends StatefulWidget {
 class TasksScreenState extends State<TasksScreen>
     with SingleTickerProviderStateMixin {
   final TasksRepository _repository = TasksRepository();
+  final AppNotificationRepository _notifRepo = AppNotificationRepository();
   final TextEditingController _searchController = TextEditingController();
 
   late TabController _tabController;
   List<TaskModel> _allTasks = [];
   List<LearningGoal> _learningGoals = [];
   bool _isLoading = true;
+
+  // Filters & Sorting
   String _selectedCategory = 'All';
+  String _selectedPriority = 'All';
+  final String _selectedStatus = 'All';
+  String _sortBy = 'due_date_asc';
+
+  // Bulk Selection Mode
+  bool _isSelectionMode = false;
+  final Set<int> _selectedTaskIds = {};
+  int _unreadNotifications = 0;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 5, vsync: this);
+    _tabController = TabController(length: 6, vsync: this);
     _tabController.addListener(() {
       if (!_tabController.indexIsChanging) {
         setState(() {});
@@ -62,14 +77,22 @@ class TasksScreenState extends State<TasksScreen>
     setState(() => _isLoading = true);
     final tasks = await _repository.getAllTasks(
       category: _selectedCategory,
+      priority: _selectedPriority,
+      status: _selectedStatus,
       searchQuery: _searchController.text,
+      sortBy: _sortBy,
     );
     final goals = await _repository.getLearningGoals();
-    setState(() {
-      _allTasks = tasks;
-      _learningGoals = goals;
-      _isLoading = false;
-    });
+    final unread = await _notifRepo.getUnreadCount();
+
+    if (mounted) {
+      setState(() {
+        _allTasks = tasks;
+        _learningGoals = goals;
+        _unreadNotifications = unread;
+        _isLoading = false;
+      });
+    }
   }
 
   List<TaskModel> _getFilteredTasksForTab(int tabIndex) {
@@ -82,7 +105,9 @@ class TasksScreenState extends State<TasksScreen>
         return _allTasks.where((t) => t.isOverdue).toList();
       case 4: // Completed
         return _allTasks.where((t) => t.isCompleted).toList();
-      case 0: // All
+      case 5: // Important (Urgent or High)
+        return _allTasks.where((t) => t.isImportant && !t.isCompleted).toList();
+      case 0: // My Tasks (All)
       default:
         return _allTasks;
     }
@@ -99,7 +124,7 @@ class TasksScreenState extends State<TasksScreen>
       if (newTask.reminderDateTime != null) {
         try {
           final due = DateTime.parse(newTask.dueDate);
-          final scheduled = await NotificationService.instance.scheduleTaskReminder(
+          await NotificationService.instance.scheduleTaskReminder(
             id: id,
             title: newTask.title,
             description: newTask.description,
@@ -107,17 +132,6 @@ class TasksScreenState extends State<TasksScreen>
             earlyMinutes: newTask.earlyReminderMinutes,
             category: newTask.category,
           );
-          _loadData();
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(scheduled
-                    ? 'Task added! Reminder scheduled ⏰'
-                    : 'Task added successfully'),
-              ),
-            );
-          }
-          return;
         } catch (_) {}
       }
       _loadData();
@@ -141,7 +155,7 @@ class TasksScreenState extends State<TasksScreen>
         if (updated.reminderDateTime != null && !updated.isCompleted) {
           try {
             final due = DateTime.parse(updated.dueDate);
-            final scheduled = await NotificationService.instance.scheduleTaskReminder(
+            await NotificationService.instance.scheduleTaskReminder(
               id: updated.id!,
               title: updated.title,
               description: updated.description,
@@ -149,17 +163,6 @@ class TasksScreenState extends State<TasksScreen>
               earlyMinutes: updated.earlyReminderMinutes,
               category: updated.category,
             );
-            _loadData();
-            if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(scheduled
-                      ? 'Task updated! Reminder scheduled ⏰'
-                      : 'Task updated'),
-                ),
-              );
-            }
-            return;
           } catch (_) {}
         } else {
           await NotificationService.instance.cancelTaskReminder(updated.id!);
@@ -174,6 +177,17 @@ class TasksScreenState extends State<TasksScreen>
     }
   }
 
+  Future<void> _duplicateTask(TaskModel task) async {
+    if (task.id == null) return;
+    await _repository.duplicateTask(task.id!);
+    _loadData();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Duplicated "${task.title}"')),
+      );
+    }
+  }
+
   Future<void> _deleteTask(TaskModel task) async {
     final confirmed = await ConfirmDialog.show(
       context,
@@ -184,8 +198,8 @@ class TasksScreenState extends State<TasksScreen>
     if (confirmed) {
       if (task.id != null) {
         await NotificationService.instance.cancelTaskReminder(task.id!);
+        await _repository.deleteTask(task.id!);
       }
-      await _repository.deleteTask(task.id!);
       _loadData();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -200,10 +214,8 @@ class TasksScreenState extends State<TasksScreen>
     final newStatus = !task.isCompleted;
     if (task.id != null) {
       if (newStatus) {
-        // Marked completed -> cancel scheduled reminder
         await NotificationService.instance.cancelTaskReminder(task.id!);
       } else if (task.reminderDateTime != null) {
-        // Un-marked -> reschedule reminder
         try {
           final due = DateTime.parse(task.dueDate);
           await NotificationService.instance.scheduleTaskReminder(
@@ -216,8 +228,8 @@ class TasksScreenState extends State<TasksScreen>
           );
         } catch (_) {}
       }
+      await _repository.toggleTaskComplete(task.id!, task.isCompleted);
     }
-    await _repository.toggleTaskComplete(task.id!, task.isCompleted);
     _loadData();
 
     if (mounted) {
@@ -232,7 +244,7 @@ class TasksScreenState extends State<TasksScreen>
         SnackBar(
           content: Text(newStatus
               ? 'Task marked completed 🎉'
-              : 'Task marked as pending'),
+              : 'Task restored to In Progress'),
           action: SnackBarAction(
             label: 'Undo',
             onPressed: () => _toggleComplete(task.copyWith(isCompleted: newStatus)),
@@ -243,19 +255,99 @@ class TasksScreenState extends State<TasksScreen>
     }
   }
 
-  Future<void> _testNotification() async {
-    final granted = await NotificationService.instance.requestPermissions();
-    await NotificationService.instance.sendTestNotification();
+  // --- Bulk Actions ---
+  void _toggleSelectionMode() {
+    setState(() {
+      _isSelectionMode = !_isSelectionMode;
+      _selectedTaskIds.clear();
+    });
+  }
+
+  void _selectAllCurrent(List<TaskModel> currentTasks) {
+    setState(() {
+      if (_selectedTaskIds.length == currentTasks.length) {
+        _selectedTaskIds.clear();
+      } else {
+        _selectedTaskIds.clear();
+        for (final t in currentTasks) {
+          if (t.id != null) _selectedTaskIds.add(t.id!);
+        }
+      }
+    });
+  }
+
+  Future<void> _bulkComplete() async {
+    if (_selectedTaskIds.isEmpty) return;
+    HapticFeedback.mediumImpact();
+    await _repository.bulkCompleteTasks(_selectedTaskIds.toList());
+    _loadData();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(granted
-              ? 'Test notification sent! Check your notification tray 🔔'
-              : 'Alert sent. If not visible, please enable notifications in phone Settings.'),
-          action: SnackBarAction(label: 'OK', onPressed: () {}),
+          content: Text('Marked ${_selectedTaskIds.length} tasks completed!'),
         ),
       );
+      setState(() {
+        _isSelectionMode = false;
+        _selectedTaskIds.clear();
+      });
     }
+  }
+
+  Future<void> _bulkDelete() async {
+    if (_selectedTaskIds.isEmpty) return;
+    final confirmed = await ConfirmDialog.show(
+      context,
+      title: 'Bulk Delete Tasks',
+      content:
+          'Are you sure you want to permanently delete ${_selectedTaskIds.length} selected tasks?',
+    );
+
+    if (confirmed) {
+      await _repository.bulkDeleteTasks(_selectedTaskIds.toList());
+      _loadData();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Selected tasks deleted')),
+        );
+        setState(() {
+          _isSelectionMode = false;
+          _selectedTaskIds.clear();
+        });
+      }
+    }
+  }
+
+  void _startFocusTimer([TaskModel? task]) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (ctx) => PomodoroTimerScreen(linkedTask: task),
+      ),
+    ).then((_) => _loadData());
+  }
+
+  void _openInteractivePlanner() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (ctx) => const InteractiveCalendarScreen(),
+      ),
+    ).then((_) => _loadData());
+  }
+
+  void _openNotificationCenter() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (ctx) => const NotificationCenterScreen(),
+      ),
+    ).then((_) => _loadData());
+  }
+
+  void _openProductivityAnalytics() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (ctx) => const ProductivityAnalyticsScreen(),
+      ),
+    );
   }
 
   // --- Goal Actions ---
@@ -268,11 +360,6 @@ class TasksScreenState extends State<TasksScreen>
     if (newGoal != null) {
       await _repository.addLearningGoal(newGoal);
       _loadData();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Learning goal added')),
-        );
-      }
     }
   }
 
@@ -280,9 +367,7 @@ class TasksScreenState extends State<TasksScreen>
     HapticFeedback.lightImpact();
     await _repository.incrementGoal(goal.id!);
     if (goal.currentCount + 1 >= goal.targetCount) {
-      if (mounted) {
-        ConfettiOverlay.show(context);
-      }
+      if (mounted) ConfettiOverlay.show(context);
     }
     _loadData();
   }
@@ -299,32 +384,110 @@ class TasksScreenState extends State<TasksScreen>
     }
   }
 
-  void _openPlanner() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => const NotesPlannerHubScreen(initialTabIndex: 1),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final currentTasks = _getFilteredTasksForTab(_tabController.index);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Tasks & Goals'),
+        title: _isSelectionMode
+            ? Text('${_selectedTaskIds.length} Selected')
+            : const Text('Tasks & Productivity'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.notifications_active_outlined, size: 21),
-            tooltip: 'Test Reminder Notification',
-            onPressed: _testNotification,
-          ),
-          IconButton(
-            icon: const Icon(Icons.calendar_month_rounded, size: 21),
-            tooltip: 'Future Study Planner',
-            onPressed: _openPlanner,
-          ),
+          if (_isSelectionMode) ...[
+            IconButton(
+              icon: const Icon(Icons.select_all_rounded),
+              tooltip: 'Select All',
+              onPressed: () => _selectAllCurrent(currentTasks),
+            ),
+            IconButton(
+              icon: const Icon(Icons.check_circle_outline, color: AppColors.success),
+              tooltip: 'Bulk Complete',
+              onPressed: _bulkComplete,
+            ),
+            IconButton(
+              icon: const Icon(Icons.delete_outline, color: AppColors.error),
+              tooltip: 'Bulk Delete',
+              onPressed: _bulkDelete,
+            ),
+            IconButton(
+              icon: const Icon(Icons.close_rounded),
+              onPressed: _toggleSelectionMode,
+            ),
+          ] else ...[
+            IconButton(
+              icon: const Icon(Icons.timer_outlined, size: 21),
+              tooltip: 'Pomodoro Focus Timer',
+              onPressed: () => _startFocusTimer(),
+            ),
+            IconButton(
+              icon: const Icon(Icons.calendar_month_rounded, size: 21),
+              tooltip: 'Interactive Calendar Planner',
+              onPressed: _openInteractivePlanner,
+            ),
+            Stack(
+              alignment: Alignment.center,
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.notifications_outlined, size: 21),
+                  tooltip: 'Notification Center',
+                  onPressed: _openNotificationCenter,
+                ),
+                if (_unreadNotifications > 0)
+                  Positioned(
+                    right: 8,
+                    top: 10,
+                    child: Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: const BoxDecoration(
+                        color: AppColors.primaryPurple,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text(
+                        '$_unreadNotifications',
+                        style: const TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.more_vert_rounded),
+              onSelected: (val) {
+                if (val == 'select') {
+                  _toggleSelectionMode();
+                } else if (val == 'analytics') {
+                  _openProductivityAnalytics();
+                }
+              },
+              itemBuilder: (ctx) => [
+                const PopupMenuItem(
+                  value: 'select',
+                  child: Row(
+                    children: [
+                      Icon(Icons.checklist_rounded, size: 16),
+                      SizedBox(width: 8),
+                      Text('Bulk Select Mode'),
+                    ],
+                  ),
+                ),
+                const PopupMenuItem(
+                  value: 'analytics',
+                  child: Row(
+                    children: [
+                      Icon(Icons.bar_chart_rounded, size: 16),
+                      SizedBox(width: 8),
+                      Text('Productivity Analytics'),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
         bottom: TabBar(
           controller: _tabController,
@@ -337,7 +500,7 @@ class TasksScreenState extends State<TasksScreen>
           labelStyle:
               const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
           tabs: [
-            Tab(text: 'All (${_allTasks.length})'),
+            Tab(text: 'My Tasks (${_allTasks.length})'),
             Tab(
                 text:
                     'Today (${_allTasks.where((t) => t.isToday && !t.isCompleted).length})'),
@@ -350,15 +513,18 @@ class TasksScreenState extends State<TasksScreen>
             Tab(
                 text:
                     'Completed (${_allTasks.where((t) => t.isCompleted).length})'),
+            Tab(
+                text:
+                    'Important (${_allTasks.where((t) => t.isImportant && !t.isCompleted).length})'),
           ],
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        backgroundColor: AppColors.brightAccent,
+      floatingActionButton: FloatingActionButton.extended(
+        backgroundColor: AppColors.primaryPurple,
         foregroundColor: Colors.white,
         onPressed: _addTask,
-        tooltip: 'Add Task',
-        child: const Icon(Icons.add),
+        icon: const Icon(Icons.add),
+        label: const Text('Add Task', style: TextStyle(fontWeight: FontWeight.bold)),
       ),
       body: _isLoading
           ? const Center(
@@ -372,136 +538,206 @@ class TasksScreenState extends State<TasksScreen>
               },
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.only(bottom: 80),
+                padding: const EdgeInsets.only(bottom: 90),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                  // Learning Goals Section (Collapsible / Carousel style)
-                  if (_learningGoals.isNotEmpty ||
-                      _tabController.index == 0) ...[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Daily & Weekly Targets',
-                            style: TextStyle(
-                              color: AppColors.primaryText,
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
+                    // Learning Targets Carousel
+                    if (_learningGoals.isNotEmpty || _tabController.index == 0) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'Daily & Weekly Targets',
+                              style: TextStyle(
+                                color: AppColors.primaryText,
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            TextButton.icon(
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 4),
+                                minimumSize: Size.zero,
+                              ),
+                              icon: const Icon(Icons.add_task, size: 15),
+                              label: const Text('Add Target',
+                                  style: TextStyle(fontSize: 12)),
+                              onPressed: _addGoal,
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (_learningGoals.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: CustomCard(
+                            padding: const EdgeInsets.all(16),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.lightbulb_outline,
+                                    color: AppColors.secondaryAccent, size: 22),
+                                const SizedBox(width: 12),
+                                const Expanded(
+                                  child: Text(
+                                    'Set targets like "Solve 5 DSA problems" or "Study OS for 1 hour".',
+                                    style: TextStyle(
+                                        color: AppColors.secondaryText,
+                                        fontSize: 12.5),
+                                  ),
+                                ),
+                                ElevatedButton(
+                                  onPressed: _addGoal,
+                                  style: ElevatedButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 8),
+                                  ),
+                                  child: const Text('Set Goal',
+                                      style: TextStyle(fontSize: 11)),
+                                ),
+                              ],
                             ),
                           ),
-                          TextButton.icon(
-                            style: TextButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 4),
-                              minimumSize: Size.zero,
-                            ),
-                            icon: const Icon(Icons.add_task, size: 15),
-                            label: const Text('Add Target',
-                                style: TextStyle(fontSize: 12)),
-                            onPressed: _addGoal,
+                        )
+                      else
+                        SizedBox(
+                          height: 120,
+                          child: ListView.builder(
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            itemCount: _learningGoals.length,
+                            itemBuilder: (context, index) {
+                              final goal = _learningGoals[index];
+                              return _buildGoalCard(goal);
+                            },
+                          ),
+                        ),
+                      const SizedBox(height: 12),
+                    ],
+
+                    // Search Bar
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                      child: SearchFilterBar(
+                        controller: _searchController,
+                        hintText: 'Search tasks, tags (#dsa), or descriptions...',
+                        onChanged: (_) => _loadData(),
+                      ),
+                    ),
+
+                    // Filter Chips Bar (Category, Priority, Sorting)
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                      child: Row(
+                        children: [
+                          _buildFilterDropdown(
+                            label: 'Category: $_selectedCategory',
+                            items: ['All', ...AppStrings.taskCategories],
+                            value: _selectedCategory,
+                            onChanged: (v) {
+                              setState(() => _selectedCategory = v);
+                              _loadData();
+                            },
+                          ),
+                          const SizedBox(width: 8),
+                          _buildFilterDropdown(
+                            label: 'Priority: $_selectedPriority',
+                            items: ['All', ...AppStrings.taskPriorities],
+                            value: _selectedPriority,
+                            onChanged: (v) {
+                              setState(() => _selectedPriority = v);
+                              _loadData();
+                            },
+                          ),
+                          const SizedBox(width: 8),
+                          _buildFilterDropdown(
+                            label: 'Sort',
+                            items: const [
+                              'due_date_asc',
+                              'due_date_desc',
+                              'priority_desc',
+                              'title_asc',
+                            ],
+                            value: _sortBy,
+                            displayMap: const {
+                              'due_date_asc': 'Deadline (Soonest)',
+                              'due_date_desc': 'Deadline (Latest)',
+                              'priority_desc': 'Priority (High to Low)',
+                              'title_asc': 'Title (A-Z)',
+                            },
+                            onChanged: (v) {
+                              setState(() => _sortBy = v);
+                              _loadData();
+                            },
                           ),
                         ],
                       ),
                     ),
-                    if (_learningGoals.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: CustomCard(
-                          padding: const EdgeInsets.all(16),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.lightbulb_outline,
-                                  color: AppColors.secondaryAccent, size: 22),
-                              const SizedBox(width: 12),
-                              const Expanded(
-                                child: Text(
-                                  'Set targets like "Solve 5 DSA problems" or "Study OS for 1 hour".',
-                                  style: TextStyle(
-                                      color: AppColors.secondaryText,
-                                      fontSize: 12.5),
-                                ),
-                              ),
-                              ElevatedButton(
-                                onPressed: _addGoal,
-                                style: ElevatedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 10, vertical: 8),
-                                ),
-                                child: const Text('Set Goal',
-                                    style: TextStyle(fontSize: 11)),
-                              ),
-                            ],
+                    const SizedBox(height: 10),
+
+                    // Task Items List
+                    currentTasks.isEmpty
+                        ? EmptyStateWidget(
+                            icon: Icons.checklist_rounded,
+                            title: 'No Tasks in this Tab',
+                            description:
+                                'Add daily study sessions, assignment deadlines, or interview practice to keep progressing.',
+                            actionLabel: 'Add Task',
+                            onAction: _addTask,
+                          )
+                        : ListView.builder(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            itemCount: currentTasks.length,
+                            itemBuilder: (context, index) {
+                              final task = currentTasks[index];
+                              return _buildTaskCard(task);
+                            },
                           ),
-                        ),
-                      )
-                    else
-                      SizedBox(
-                        height: 120,
-                        child: ListView.builder(
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          itemCount: _learningGoals.length,
-                          itemBuilder: (context, index) {
-                            final goal = _learningGoals[index];
-                            return _buildGoalCard(goal);
-                          },
-                        ),
-                      ),
-                    const SizedBox(height: 12),
                   ],
-
-                  // Search and Filter Bar
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-                    child: SearchFilterBar(
-                      controller: _searchController,
-                      hintText: 'Search tasks...',
-                      onChanged: (_) => _loadData(),
-                    ),
-                  ),
-
-                  // Categories filter
-                  SizedBox(
-                    height: 36,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      children: [
-                        _buildCategoryChip('All'),
-                        ...AppStrings.taskCategories
-                            .map((c) => _buildCategoryChip(c)),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-
-                  // Task Items List
-                  currentTasks.isEmpty
-                      ? EmptyStateWidget(
-                          icon: Icons.checklist,
-                          title: 'No Tasks in this Tab',
-                          description:
-                              'Add daily study sessions, assignment deadlines, or interview practice to keep progressing.',
-                          actionLabel: 'Add Task',
-                          onAction: _addTask,
-                        )
-                      : ListView.builder(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          itemCount: currentTasks.length,
-                          itemBuilder: (context, index) {
-                            final task = currentTasks[index];
-                            return _buildTaskCard(task);
-                          },
-                        ),
-                ],
+                ),
               ),
             ),
+    );
+  }
+
+  Widget _buildFilterDropdown({
+    required String label,
+    required List<String> items,
+    required String value,
+    required ValueChanged<String> onChanged,
+    Map<String, String>? displayMap,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: AppColors.cardBackground,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border, width: 1),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          value: value,
+          isDense: true,
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.bold,
+            color: AppColors.primaryText,
           ),
+          items: items.map((it) {
+            final disp = displayMap?[it] ?? it;
+            return DropdownMenuItem(value: it, child: Text(disp));
+          }).toList(),
+          onChanged: (val) {
+            if (val != null) onChanged(val);
+          },
+        ),
+      ),
     );
   }
 
@@ -578,7 +814,6 @@ class TasksScreenState extends State<TasksScreen>
             ),
             Row(
               children: [
-                // Duolingo-style mini Activity Ring
                 SizedBox(
                   width: 32,
                   height: 32,
@@ -647,32 +882,6 @@ class TasksScreenState extends State<TasksScreen>
     );
   }
 
-  Widget _buildCategoryChip(String category) {
-    final isSelected = _selectedCategory == category;
-    return Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: FilterChip(
-        selected: isSelected,
-        label: Text(category),
-        selectedColor: AppColors.elevatedSurface,
-        backgroundColor: AppColors.surfaceVariant,
-        labelStyle: TextStyle(
-          color: isSelected ? AppColors.brightAccent : AppColors.secondaryText,
-          fontSize: 11.5,
-          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-        ),
-        side: BorderSide(
-          color: isSelected ? AppColors.brightAccent : AppColors.border,
-          width: isSelected ? 1.2 : 0.8,
-        ),
-        onSelected: (selected) {
-          setState(() => _selectedCategory = category);
-          _loadData();
-        },
-      ),
-    );
-  }
-
   Widget _buildVisualPriorityBadge(String priority) {
     Color bg;
     Color text;
@@ -680,29 +889,35 @@ class TasksScreenState extends State<TasksScreen>
     String label;
 
     switch (priority) {
-      case 'High':
+      case 'Urgent':
         bg = const Color(0xFFFEE2E2);
-        text = const Color(0xFFDC2626);
-        border = const Color(0xFFFCA5A5);
+        text = const Color(0xFFB91C1C);
+        border = const Color(0xFFEF4444);
+        label = '🚨 Urgent';
+        break;
+      case 'High':
+        bg = const Color(0xFFFFF7ED);
+        text = const Color(0xFFC2410C);
+        border = const Color(0xFFFB923C);
         label = '🔥 High';
         break;
       case 'Medium':
-        bg = const Color(0xFFFEF3C7);
-        text = const Color(0xFFD97706);
-        border = const Color(0xFFFDE68A);
+        bg = const Color(0xFFF5F3FF);
+        text = AppColors.primaryPurple;
+        border = AppColors.border;
         label = '⚡ Med';
         break;
       case 'Low':
       default:
-        bg = const Color(0xFFD1FAE5);
-        text = const Color(0xFF059669);
-        border = const Color(0xFFA7F3D0);
+        bg = const Color(0xFFECFDF5);
+        text = const Color(0xFF047857);
+        border = const Color(0xFF6EE7B7);
         label = '☕ Low';
         break;
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(6),
@@ -721,38 +936,88 @@ class TasksScreenState extends State<TasksScreen>
 
   Widget _buildTaskCard(TaskModel task) {
     final isOverdue = task.isOverdue;
+    final isSelected = _selectedTaskIds.contains(task.id);
 
     return CustomCard(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-      onTap: () => _editTask(task),
+      onTap: () {
+        if (_isSelectionMode && task.id != null) {
+          setState(() {
+            if (isSelected) {
+              _selectedTaskIds.remove(task.id!);
+            } else {
+              _selectedTaskIds.add(task.id!);
+            }
+          });
+        } else {
+          _editTask(task);
+        }
+      },
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Spring-Animated Circular Completion Checkbox
-          Padding(
-            padding: const EdgeInsets.only(top: 3, right: 6),
-            child: SpringCheckbox(
-              value: task.isCompleted,
-              onChanged: (_) => _toggleComplete(task),
+          if (_isSelectionMode)
+            Checkbox(
+              value: isSelected,
+              activeColor: AppColors.primaryPurple,
+              onChanged: (val) {
+                if (task.id == null) return;
+                setState(() {
+                  if (val == true) {
+                    _selectedTaskIds.add(task.id!);
+                  } else {
+                    _selectedTaskIds.remove(task.id!);
+                  }
+                });
+              },
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.only(top: 3, right: 6),
+              child: SpringCheckbox(
+                value: task.isCompleted,
+                onChanged: (_) => _toggleComplete(task),
+              ),
             ),
-          ),
           const SizedBox(width: 4),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  task.title,
-                  style: TextStyle(
-                    color: task.isCompleted
-                        ? AppColors.mutedText
-                        : AppColors.primaryText,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    decoration:
-                        task.isCompleted ? TextDecoration.lineThrough : null,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        task.title,
+                        style: TextStyle(
+                          color: task.isCompleted
+                              ? AppColors.mutedText
+                              : AppColors.primaryText,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          decoration:
+                              task.isCompleted ? TextDecoration.lineThrough : null,
+                        ),
+                      ),
+                    ),
+                    if (task.repeatFrequency != 'None')
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 5, vertical: 1.5),
+                        decoration: BoxDecoration(
+                          color: AppColors.secondaryCard,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          '🔁 ${task.repeatFrequency}',
+                          style: const TextStyle(
+                              fontSize: 9.5,
+                              color: AppColors.primaryPurple,
+                              fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                  ],
                 ),
                 if (task.description != null &&
                     task.description!.isNotEmpty) ...[
@@ -772,27 +1037,21 @@ class TasksScreenState extends State<TasksScreen>
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     _buildVisualPriorityBadge(task.priority),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (task.category == 'Call / Meeting') ...[
-                          const Icon(Icons.phone_in_talk,
-                              size: 11, color: AppColors.brightAccent),
-                          const SizedBox(width: 3),
-                        ],
-                        Text(
-                          task.category,
-                          style: TextStyle(
-                            color: task.category == 'Call / Meeting'
-                                ? AppColors.brightAccent
-                                : AppColors.mutedText,
-                            fontSize: 11,
-                            fontWeight: task.category == 'Call / Meeting'
-                                ? FontWeight.w600
-                                : FontWeight.normal,
-                          ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.secondaryCard,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        task.category,
+                        style: const TextStyle(
+                          color: AppColors.primaryPurple,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
                         ),
-                      ],
+                      ),
                     ),
                     if (task.earlyReminderLabel != null)
                       Container(
@@ -829,7 +1088,7 @@ class TasksScreenState extends State<TasksScreen>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
-                          isOverdue ? Icons.warning : Icons.schedule,
+                          isOverdue ? Icons.warning_rounded : Icons.schedule_rounded,
                           size: 13,
                           color: isOverdue ? AppColors.error : AppColors.mutedText,
                         ),
@@ -847,34 +1106,87 @@ class TasksScreenState extends State<TasksScreen>
                         ),
                       ],
                     ),
+                    if (task.tags.isNotEmpty)
+                      ...task.tags.map(
+                        (tag) => Text(
+                          '#$tag',
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            color: AppColors.mutedText,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ],
             ),
           ),
           PopupMenuButton<String>(
-            icon: const Icon(Icons.more_vert,
+            icon: const Icon(Icons.more_vert_rounded,
                 size: 18, color: AppColors.mutedText),
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(),
-            color: AppColors.secondaryBackground,
+            color: AppColors.cardBackground,
             onSelected: (action) {
-              if (action == 'edit') {
+              if (action == 'focus') {
+                _startFocusTimer(task);
+              } else if (action == 'duplicate') {
+                _duplicateTask(task);
+              } else if (action == 'edit') {
                 _editTask(task);
               } else if (action == 'delete') {
                 _deleteTask(task);
+              } else if (action == 'toggle') {
+                _toggleComplete(task);
               }
             },
             itemBuilder: (context) => [
               const PopupMenuItem(
+                value: 'focus',
+                child: Row(
+                  children: [
+                    Icon(Icons.timer_outlined, size: 16, color: AppColors.primaryPurple),
+                    SizedBox(width: 8),
+                    Text('Start Focus Timer', style: TextStyle(fontSize: 13)),
+                  ],
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'duplicate',
+                child: Row(
+                  children: [
+                    Icon(Icons.copy_rounded, size: 16, color: AppColors.secondaryText),
+                    SizedBox(width: 8),
+                    Text('Duplicate Task', style: TextStyle(fontSize: 13)),
+                  ],
+                ),
+              ),
+              const PopupMenuItem(
                 value: 'edit',
                 child: Row(
                   children: [
-                    Icon(Icons.edit, size: 16, color: AppColors.secondaryText),
+                    Icon(Icons.edit_rounded, size: 16, color: AppColors.secondaryText),
                     SizedBox(width: 8),
-                    Text('Edit',
-                        style: TextStyle(
-                            color: AppColors.primaryText, fontSize: 13)),
+                    Text('Edit', style: TextStyle(fontSize: 13)),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'toggle',
+                child: Row(
+                  children: [
+                    Icon(
+                      task.isCompleted
+                          ? Icons.replay_rounded
+                          : Icons.check_circle_rounded,
+                      size: 16,
+                      color: AppColors.success,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      task.isCompleted ? 'Restore to Pending' : 'Mark Completed',
+                      style: const TextStyle(fontSize: 13),
+                    ),
                   ],
                 ),
               ),
@@ -882,7 +1194,7 @@ class TasksScreenState extends State<TasksScreen>
                 value: 'delete',
                 child: Row(
                   children: [
-                    Icon(Icons.delete, size: 16, color: AppColors.error),
+                    Icon(Icons.delete_rounded, size: 16, color: AppColors.error),
                     SizedBox(width: 8),
                     Text('Delete',
                         style: TextStyle(color: AppColors.error, fontSize: 13)),

@@ -3,10 +3,17 @@ class TaskModel {
   final String title;
   final String? description;
   final String category;
-  final String priority; // Low, Medium, High
+  final String priority; // Low, Medium, High, Urgent
   final String creationDate;
+  final String? startDate;
   final String dueDate;
-  final bool isCompleted;
+  final String? startTime;
+  final String? dueTime;
+  final int estimatedDurationMinutes;
+  final String repeatFrequency; // None, Daily, Weekly, Monthly, Custom
+  final String status; // Not Started, In Progress, Completed, Cancelled
+  final List<String> tags;
+  final bool _isCompleted;
   final String? completedAt;
   final String? reminderDateTime;
   final int? earlyReminderMinutes;
@@ -20,17 +27,31 @@ class TaskModel {
     required this.category,
     this.priority = 'Medium',
     String? creationDate,
+    this.startDate,
     required this.dueDate,
-    this.isCompleted = false,
+    this.startTime,
+    this.dueTime,
+    this.estimatedDurationMinutes = 30,
+    this.repeatFrequency = 'None',
+    String? status,
+    List<String>? tags,
+    bool isCompleted = false,
     this.completedAt,
     this.reminderDateTime,
     this.earlyReminderMinutes,
     this.relatedSkillId,
     this.relatedProjectId,
-  }) : creationDate = creationDate ?? DateTime.now().toIso8601String();
+  })  : creationDate = creationDate ?? DateTime.now().toIso8601String(),
+        status = status ?? (isCompleted ? 'Completed' : 'Not Started'),
+        _isCompleted = isCompleted || (status == 'Completed'),
+        tags = tags ?? const [];
+
+  bool get isCompleted => _isCompleted || status == 'Completed';
+
+  bool get isImportant => priority == 'High' || priority == 'Urgent';
 
   bool get isOverdue {
-    if (isCompleted) return false;
+    if (isCompleted || status == 'Cancelled') return false;
     try {
       final due = DateTime.parse(dueDate);
       final now = DateTime.now();
@@ -54,7 +75,7 @@ class TaskModel {
   }
 
   bool get isUpcoming {
-    if (isCompleted) return false;
+    if (isCompleted || status == 'Cancelled') return false;
     try {
       final due = DateTime.parse(dueDate);
       final now = DateTime.now();
@@ -85,7 +106,14 @@ class TaskModel {
       'category': category,
       'priority': priority,
       'creation_date': creationDate,
+      'start_date': startDate,
       'due_date': dueDate,
+      'start_time': startTime,
+      'due_time': dueTime,
+      'estimated_duration_minutes': estimatedDurationMinutes,
+      'repeat_frequency': repeatFrequency,
+      'status': isCompleted ? 'Completed' : status,
+      'tags': tags.join(','),
       'is_completed': isCompleted ? 1 : 0,
       'completed_at': completedAt,
       'reminder_date_time': reminderDateTime,
@@ -96,6 +124,15 @@ class TaskModel {
   }
 
   factory TaskModel.fromMap(Map<String, dynamic> map) {
+    final rawTags = map['tags'] as String?;
+    final tagList = rawTags != null && rawTags.isNotEmpty
+        ? rawTags.split(',').map((t) => t.trim()).where((t) => t.isNotEmpty).toList()
+        : <String>[];
+
+    final isComp = (map['is_completed'] as int? ?? 0) == 1;
+    final rawStatus = map['status'] as String?;
+    final resolvedStatus = rawStatus ?? (isComp ? 'Completed' : 'Not Started');
+
     return TaskModel(
       id: map['id'] as int?,
       title: map['title'] as String? ?? '',
@@ -103,8 +140,16 @@ class TaskModel {
       category: map['category'] as String? ?? 'General',
       priority: map['priority'] as String? ?? 'Medium',
       creationDate: map['creation_date'] as String?,
+      startDate: map['start_date'] as String?,
       dueDate: map['due_date'] as String? ?? DateTime.now().toIso8601String(),
-      isCompleted: (map['is_completed'] as int? ?? 0) == 1,
+      startTime: map['start_time'] as String?,
+      dueTime: map['due_time'] as String?,
+      estimatedDurationMinutes:
+          map['estimated_duration_minutes'] as int? ?? 30,
+      repeatFrequency: map['repeat_frequency'] as String? ?? 'None',
+      status: resolvedStatus,
+      tags: tagList,
+      isCompleted: isComp || resolvedStatus == 'Completed',
       completedAt: map['completed_at'] as String?,
       reminderDateTime: map['reminder_date_time'] as String?,
       earlyReminderMinutes: map['early_reminder_minutes'] as int?,
@@ -120,7 +165,14 @@ class TaskModel {
     String? category,
     String? priority,
     String? creationDate,
+    String? startDate,
     String? dueDate,
+    String? startTime,
+    String? dueTime,
+    int? estimatedDurationMinutes,
+    String? repeatFrequency,
+    String? status,
+    List<String>? tags,
     bool? isCompleted,
     String? completedAt,
     String? reminderDateTime,
@@ -128,6 +180,9 @@ class TaskModel {
     int? relatedSkillId,
     int? relatedProjectId,
   }) {
+    final newCompleted = isCompleted ?? (status != null ? status == 'Completed' : this.isCompleted);
+    final newStatus = status ?? (isCompleted != null ? (isCompleted ? 'Completed' : 'In Progress') : this.status);
+
     return TaskModel(
       id: id ?? this.id,
       title: title ?? this.title,
@@ -135,8 +190,16 @@ class TaskModel {
       category: category ?? this.category,
       priority: priority ?? this.priority,
       creationDate: creationDate ?? this.creationDate,
+      startDate: startDate ?? this.startDate,
       dueDate: dueDate ?? this.dueDate,
-      isCompleted: isCompleted ?? this.isCompleted,
+      startTime: startTime ?? this.startTime,
+      dueTime: dueTime ?? this.dueTime,
+      estimatedDurationMinutes:
+          estimatedDurationMinutes ?? this.estimatedDurationMinutes,
+      repeatFrequency: repeatFrequency ?? this.repeatFrequency,
+      status: newStatus,
+      tags: tags ?? this.tags,
+      isCompleted: newCompleted,
       completedAt: completedAt ?? this.completedAt,
       reminderDateTime: reminderDateTime ?? this.reminderDateTime,
       earlyReminderMinutes: earlyReminderMinutes ?? this.earlyReminderMinutes,

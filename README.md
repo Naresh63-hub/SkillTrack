@@ -14,7 +14,7 @@
   <img src="https://img.shields.io/badge/Platform-Android%20%7C%20Web-4285F4?logo=googleplay&logoColor=white" alt="Android & Web"/>
   <img src="https://img.shields.io/badge/Architecture-Offline--First%20SQLite-003B57?logo=sqlite&logoColor=white" alt="Offline-First SQLite"/>
   <img src="https://img.shields.io/badge/Material%203-Lavender%20Light%20%26%20Dark-7C3AED" alt="Material 3 Lavender"/>
-  <img src="https://img.shields.io/badge/Tests-131%20Passing-brightgreen?logo=checkmarx&logoColor=white" alt="131 Passing Tests"/>
+  <img src="https://img.shields.io/badge/Tests-145%20Passing-brightgreen?logo=checkmarx&logoColor=white" alt="145 Passing Tests"/>
   <img src="https://img.shields.io/badge/Analyzer-0%20Issues-brightgreen" alt="0 Analyzer Issues"/>
 </p>
 
@@ -61,40 +61,80 @@
 * **Hierarchical Milestone Nodes**: Clear progression (*Beginner*, *Intermediate*, *Advanced*) with estimated completion days and curated documentation links.
 * **One-Click Topic Import**: Directly imports roadmap milestones into personal skill tracking.
 
-### 4. 📝 Study Notes & Future Planner Hub
-* **Markdown Notes**: Rich study notes with custom tags, color coding, and quick pinning.
-* **Weekly Plans & Schedule**: Interactive 7-day schedule with activity streaks, day-by-day task lists, and habit tracking.
-* **Smart Reminders**: Scheduled notifications with advance alert options (15 min, 30 min, 1 hour before deadlines) using `flutter_local_notifications`.
+### 4. 📋 Complete Student To-Do List & Productivity Suite
+* **6 Dedicated Task Views**:
+  1. *My Tasks*: Full master task register.
+  2. *Today*: Daily priorities and deadlines.
+  3. *Upcoming*: Future commitments ordered chronologically.
+  4. *Overdue*: Urgent attention required with clear visual alerts.
+  5. *Completed*: Finished accomplishments with 1-click restore.
+  6. *Important*: High-priority and urgent tasks highlighted.
+* **Full Task Metadata**:
+  * Fields: Title, description, category, priority (*Low*, *Medium*, *High*, *Urgent*), start/due dates & times, estimated duration, repeat frequency, status (*Not Started*, *In Progress*, *Completed*, *Cancelled*), and searchable tags (`#dsa`, `#exam`, `#project`).
+  * 9 Student Categories: *College*, *Assignments*, *Examinations*, *Coding Practice*, *DSA*, *Projects*, *Internships*, *Placement Preparation*, *Personal*.
+* **Batch Operations**: Bulk selection mode with bulk completion and bulk deletion.
+* **Task Duplication**: Rapidly clone tasks with preset configurations.
+* **Skill & Project Linking**: Directly links tasks to student skills and portfolio projects, automatically advancing skill percentages upon task completion.
 
-### 5. 🏅 Certificates & Document Management
+### 5. ⏰ Smart Scheduled Reminders & Notification Center
+* **Scheduled Local Notifications**: Implemented with `flutter_local_notifications` and `timezone` for offline background scheduling.
+* **Multiple Reminder Offsets**: Choose 0m (at deadline), 15m, 30m, 1h, 1d advance alerts, or pick a custom notification time.
+* **Database Reminder Persistence**: Stored in `task_reminders` table with automatic rescheduling and cancellation upon task completion or deletion.
+* **In-App Notification Center**: View notification alerts categorized across 8 distinct student lifecycle categories with unread indicators and badge counters.
+
+### 6. 📅 Interactive Weekly & Monthly Planner Calendar
+* **Tri-View Calendar**: Switch between *Daily*, *Weekly*, and *Monthly* layouts with quick navigation.
+* **Visual Task Highlighting**: Tasks, deadlines, and examination dates marked directly on the calendar days.
+* **Direct Date Task Creation**: Tap any calendar date to instantly create a scheduled task or event.
+* **Daily Schedule Timeline**: Hour-by-hour schedule visualizing allocated study slots and deadlines.
+
+### 7. 🎯 Smart Daily Planner
+* **Priority Goals**: Set daily target goals with allocated focus minutes.
+* **Progress Tracking**: Real-time progress bar updating dynamically as tasks and goals are completed.
+* **Study Sessions**: Track actual study time against daily goals with date-by-date navigation.
+
+### 8. ⏱️ Pomodoro Focus Timer
+* **Productivity Presets**: *25m Focus / 5m Break*, *50m Deep Focus / 10m Break*, and custom durations.
+* **Linked Tasks**: Associate focus sessions with specific study tasks from your task list.
+* **Wall-Clock Resilience**: Tracks true elapsed time using device timestamps so timer accuracy is preserved even when the app is in the background or minimized.
+* **Session Persistence**: Focus history logged to SQLite `focus_sessions` table for analytics.
+
+### 9. 📊 Productivity & Study Analytics Dashboard
+* **Real SQLite Aggregations**: Actual metrics computed from stored database records.
+* **Completion Rates & Focus Time**: Visual metric cards displaying completion rates, total focus hours, and weekly study time.
+* **Interactive Charts**: Interactive `fl_chart` bar chart plotting daily focus minutes over the last 7 days.
+* **Category Breakdown**: Progress bars by category and priority distribution.
+
+### 10. 🏅 Certificates & Document Management
 * **In-App Document Viewer**: Interactive PDF and image certificate viewer with pan and zoom capabilities.
 * **Dual-Mode Document Sharing**: Share certificate files directly as PDF attachments or broadcast pre-formatted achievement cards to WhatsApp and other social apps.
 * **Persistent Document Storage**: Uploaded certificates and PDFs are securely saved to device app storage with offline access.
 
-### 6. 🚀 Project Portfolio & GitHub Repository Sync
+### 11. 🚀 Project Portfolio & GitHub Repository Sync
 * **Full Project Showcase**: Record short taglines, architecture notes, key features, problems solved, and lessons learned.
 * **GitHub Integration**: Caches public repositories, stargazers, forks, commit history, and primary languages.
 * **Multi-Link Support**: Manage distinct URLs for GitHub repositories, Vercel deployments, Render backends, and live web apps.
 
-### 7. 💼 Comprehensive Placement Preparation
+### 12. 💼 Comprehensive Placement Preparation
 * **Coding (DSA)**: Standard SDE sheets (Arrays, Two Pointers, Trees, Graphs, DP) with problem counters, difficulty tiers, and practice links.
 * **Core Computer Science**: Dedicated tracking for DBMS, Operating Systems, Computer Networks, and Object-Oriented Programming (OOP).
 * **Aptitude**: Quantitative Aptitude, Logical Reasoning, and Verbal Ability practice logging with accuracy analytics.
 * **Interview QA Bank**: Searchable technical and HR questions with structured answer frameworks.
 * **Job Application Pipeline**: Visual status pipeline tracking applications from *Applied* to *Online Assessment*, *Interview*, *Selected*, or *Rejected*.
 
-### 8. 📄 ATS Resume Builder
+### 13. 📄 ATS Resume Builder
 * **Dynamic Data Sync**: Compiles education, technical skills, projects, verified certificates, and achievements into an ATS-compliant layout.
 * **One-Click Vector PDF Generation**: Produces crisp, professional multi-page vector PDFs using `pdf` and `printing`.
 * **Instant Export & Print**: Built-in PDF preview with native sharing, downloading, and printing capabilities.
 
-### 9. 🎨 Modern Material 3 Themes & High-Contrast Pickers
+### 14. 🎨 Modern Material 3 Themes & High-Contrast Pickers
 * **Lavender Light Theme**: Clean `#F5F3FF` canvas with rich purple `#7C3AED` accents, soft lavender `#EDE9FE` cards, and high-contrast typography.
 * **Dark Purple Theme**: Developer-focused `#100B16` dark background with `#8B5CF6` highlights.
-* **High-Contrast Date & Time Pickers**: Fully customized `DatePickerTheme` and `TimePickerTheme` ensuring clear readability of calendar dates, weekday headers, and clock dials across both themes.
+* **High-Contrast Date & Time Pickers**: Explicit `DatePickerTheme` and `TimePickerTheme` configurations resolving all dial text, calendar numbers, headers, and action buttons in high-contrast purple and white, eliminating all white-on-white visual cutouts.
 
-### 10. 🔒 Offline-First Architecture & Data Integrity
+### 15. 🔒 Offline-First Architecture & Data Integrity (v4 Schema)
 * **100% Offline Capability**: Runs completely without internet using local SQLite databases.
+* **Additive v4 Schema**: Seamless migration preserving existing user data, adding `task_reminders`, `recurring_tasks`, `focus_sessions`, `daily_goals`, and `notifications` tables.
 * **Atomic Backup & Restore**: One-click JSON backup export and encrypted JSON restore with integrity checksum verification.
 * **Optional Cloud Authentication**: Optional Supabase authentication with seamless guest mode fallback.
 
@@ -173,7 +213,7 @@ flutter analyze --no-pub
 ```bash
 flutter test
 ```
-*All 119 unit and widget tests pass.*
+*All 145 unit and widget tests pass.*
 
 ### 5. Run the Application
 * **Android**:

@@ -57,6 +57,12 @@ import '../../mock_interview/screens/mock_interview_setup_screen.dart';
 import '../../career_assistant/screens/career_assistant_screen.dart';
 import '../../notes_planner/screens/notes_planner_hub_screen.dart';
 import '../../app_install/widgets/install_app_dialog.dart';
+import '../../notifications/screens/notification_center_screen.dart';
+import '../../planner/screens/smart_daily_planner_screen.dart';
+import '../../focus/screens/pomodoro_timer_screen.dart';
+import '../../calendar/screens/interactive_calendar_screen.dart';
+import '../../analytics/screens/productivity_analytics_screen.dart';
+import '../../../repositories/app_notification_repository.dart';
 
 class DashboardScreen extends StatefulWidget {
   final Function(int tabIndex)? onNavigateTab;
@@ -97,6 +103,7 @@ class DashboardScreenState extends State<DashboardScreen> {
   List<Project> _recentProjects = [];
   List<Certificate> _recentCertificates = [];
   int _mockInterviewsCount = 0;
+  int _unreadNotifications = 0;
 
   bool _isLoading = true;
 
@@ -168,6 +175,7 @@ class DashboardScreenState extends State<DashboardScreen> {
     final activeAiRoadmap = await AiRoadmapRepository().getActiveRoadmap();
     final githubProfile = await GithubRepository().getProfile();
     final pastInterviews = await MockInterviewRepository().getAllInterviews();
+    final unreadNotifs = await AppNotificationRepository().getUnreadCount();
 
     if (mounted) {
       setState(() {
@@ -194,9 +202,58 @@ class DashboardScreenState extends State<DashboardScreen> {
         _lastMockInterview =
             pastInterviews.isNotEmpty ? pastInterviews.first : null;
         _mockInterviewsCount = pastInterviews.length;
+        _unreadNotifications = unreadNotifs;
         _isLoading = false;
       });
     }
+  }
+
+  void _openNotificationCenter() {
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute(
+            builder: (ctx) => const NotificationCenterScreen(),
+          ),
+        )
+        .then((_) => _loadDashboardData());
+  }
+
+  void _openDailyPlanner() {
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute(
+            builder: (ctx) => const SmartDailyPlannerScreen(),
+          ),
+        )
+        .then((_) => _loadDashboardData());
+  }
+
+  void _openFocusTimer() {
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute(
+            builder: (ctx) => const PomodoroTimerScreen(),
+          ),
+        )
+        .then((_) => _loadDashboardData());
+  }
+
+  void _openCalendar() {
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute(
+            builder: (ctx) => const InteractiveCalendarScreen(),
+          ),
+        )
+        .then((_) => _loadDashboardData());
+  }
+
+  void _openProductivityAnalytics() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (ctx) => const ProductivityAnalyticsScreen(),
+      ),
+    );
   }
 
 
@@ -608,6 +665,21 @@ class DashboardScreenState extends State<DashboardScreen> {
 
     final quickActions = [
       QuickActionItem(
+          label: 'Daily Planner',
+          icon: Icons.calendar_view_day_rounded,
+          color: const Color(0xFF6366F1),
+          onTap: _openDailyPlanner),
+      QuickActionItem(
+          label: 'Focus Timer',
+          icon: Icons.timer_outlined,
+          color: const Color(0xFF8B5CF6),
+          onTap: _openFocusTimer),
+      QuickActionItem(
+          label: 'Calendar',
+          icon: Icons.calendar_month_rounded,
+          color: const Color(0xFF0EA5E9),
+          onTap: _openCalendar),
+      QuickActionItem(
           label: 'Add Skill',
           icon: Icons.code_rounded,
           color: AppColors.primaryPurple,
@@ -674,6 +746,36 @@ class DashboardScreenState extends State<DashboardScreen> {
           ],
         ),
         actions: [
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.notifications_outlined, size: 22),
+                tooltip: 'Notification Center',
+                onPressed: _openNotificationCenter,
+              ),
+              if (_unreadNotifications > 0)
+                Positioned(
+                  right: 8,
+                  top: 10,
+                  child: Container(
+                    padding: const EdgeInsets.all(3.5),
+                    decoration: const BoxDecoration(
+                      color: AppColors.primaryPurple,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Text(
+                      '$_unreadNotifications',
+                      style: const TextStyle(
+                        fontSize: 9,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
           IconButton(
             icon: const Icon(Icons.emoji_events_outlined, size: 22),
             tooltip: 'Milestones & Celebration',
@@ -695,6 +797,12 @@ class DashboardScreenState extends State<DashboardScreen> {
             color: AppColors.secondaryCard,
             onSelected: (value) async {
               switch (value) {
+                case 'notif_center':
+                  _openNotificationCenter();
+                  break;
+                case 'productivity_analytics':
+                  _openProductivityAnalytics();
+                  break;
                 case 'notifications':
                   _showNotificationsSheet();
                   break;
@@ -714,13 +822,39 @@ class DashboardScreenState extends State<DashboardScreen> {
             },
             itemBuilder: (context) => [
               const PopupMenuItem(
+                value: 'notif_center',
+                child: Row(
+                  children: [
+                    Icon(Icons.notifications_active_rounded,
+                        size: 18, color: AppColors.primaryPurple),
+                    SizedBox(width: 10),
+                    Text('Notification Center',
+                        style: TextStyle(
+                            color: AppColors.primaryText, fontSize: 13.5)),
+                  ],
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'productivity_analytics',
+                child: Row(
+                  children: [
+                    Icon(Icons.pie_chart_rounded,
+                        size: 18, color: AppColors.brightAccent),
+                    SizedBox(width: 10),
+                    Text('Productivity Analytics',
+                        style: TextStyle(
+                            color: AppColors.primaryText, fontSize: 13.5)),
+                  ],
+                ),
+              ),
+              const PopupMenuItem(
                 value: 'notifications',
                 child: Row(
                   children: [
-                    Icon(Icons.notifications_none_rounded,
+                    Icon(Icons.alarm_rounded,
                         size: 18, color: AppColors.lightPurple),
                     SizedBox(width: 10),
-                    Text('Notifications',
+                    Text('Deadlines & Reminders',
                         style: TextStyle(
                             color: AppColors.primaryText, fontSize: 13.5)),
                   ],
@@ -733,7 +867,7 @@ class DashboardScreenState extends State<DashboardScreen> {
                     Icon(Icons.bar_chart_rounded,
                         size: 18, color: AppColors.brightAccent),
                     SizedBox(width: 10),
-                    Text('Analytics',
+                    Text('Career Analytics',
                         style: TextStyle(
                             color: AppColors.primaryText, fontSize: 13.5)),
                   ],

@@ -55,14 +55,18 @@ class AppStrings {
   ];
 
   static const List<String> taskCategories = [
-    'Technical Skills',
+    'College',
+    'Assignments',
+    'Examinations',
     'Coding Practice',
-    'Project Development',
-    'Certification',
+    'DSA',
+    'Projects',
+    'Internships',
     'Placement Preparation',
-    'Call / Meeting',
-    'College Work',
     'Personal',
+    'Technical Skills',
+    'Call / Meeting',
+    'Certification',
     'Other',
   ];
 
@@ -70,6 +74,21 @@ class AppStrings {
     'Low',
     'Medium',
     'High',
+    'Urgent',
+  ];
+
+  static const List<String> taskStatuses = [
+    'Not Started',
+    'In Progress',
+    'Completed',
+    'Cancelled',
+  ];
+
+  static const List<String> taskRepeatFrequencies = [
+    'None',
+    'Daily',
+    'Weekly',
+    'Monthly',
   ];
 
   static const List<String> codingTopics = [

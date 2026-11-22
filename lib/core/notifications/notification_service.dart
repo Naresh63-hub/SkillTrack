@@ -276,6 +276,153 @@ class NotificationService {
     } catch (_) {}
   }
 
+  /// Cancels a specific notification by its unique notificationId
+  Future<void> cancelSpecificReminder(int notificationId) async {
+    try {
+      await _notificationsPlugin.cancel(notificationId);
+    } catch (_) {}
+  }
+
+  /// Schedules multiple reminder alerts for a single task (e.g. at due, 15m, 30m, 1h, 1d)
+  /// Returns the list of scheduled reminder records to persist in SQLite
+  Future<List<Map<String, dynamic>>> scheduleMultipleTaskReminders({
+    required int taskId,
+    required String title,
+    String? description,
+    required DateTime dueDateTime,
+    required List<int> reminderOffsetsMinutes,
+    DateTime? customReminderDateTime,
+    String? category,
+  }) async {
+    if (kIsWeb) return [];
+    if (!_isInitialized) await init();
+
+    final List<Map<String, dynamic>> scheduled = [];
+    final now = DateTime.now();
+
+    for (final mins in reminderOffsetsMinutes) {
+      final reminderTime = dueDateTime.subtract(Duration(minutes: mins));
+      if (reminderTime.isBefore(now)) continue;
+
+      final notifId = (taskId * 1000 + (mins % 1000)) % 100000000;
+      final earlyText = mins == 0
+          ? 'Due right now!'
+          : mins < 60
+              ? 'Due in $mins minutes'
+              : mins == 60
+                  ? 'Due in 1 hour'
+                  : mins < 1440
+                      ? 'Due in ${mins ~/ 60} hours'
+                      : 'Due tomorrow';
+
+      final notifTitle = '⏰ $category: $title';
+      final notifBody = description != null && description.isNotEmpty
+          ? '$earlyText • $description'
+          : earlyText;
+
+      final scheduledTz = tz.TZDateTime.from(reminderTime, tz.local);
+      const androidDetails = AndroidNotificationDetails(
+        'task_reminders_channel',
+        'Task & Call Reminders',
+        channelDescription:
+            'Scheduled reminders for student tasks, mentor calls, and study sessions',
+        importance: Importance.max,
+        priority: Priority.high,
+        icon: '@mipmap/ic_launcher',
+        playSound: true,
+        enableVibration: true,
+      );
+
+      const notificationDetails = NotificationDetails(
+        android: androidDetails,
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
+        ),
+      );
+
+      bool success = false;
+      try {
+        await _notificationsPlugin.zonedSchedule(
+          notifId,
+          notifTitle,
+          notifBody,
+          scheduledTz,
+          notificationDetails,
+          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        );
+        success = true;
+      } catch (_) {
+        try {
+          await _notificationsPlugin.zonedSchedule(
+            notifId,
+            notifTitle,
+            notifBody,
+            scheduledTz,
+            notificationDetails,
+            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          );
+          success = true;
+        } catch (e) {
+          debugPrint('Failed to schedule reminder ($mins mins): $e');
+        }
+      }
+
+      if (success) {
+        scheduled.add({
+          'notification_id': notifId,
+          'reminder_date_time': reminderTime.toIso8601String(),
+          'minutes_before': mins,
+          'repeat_interval': 'None',
+        });
+      }
+    }
+
+    // Custom reminder date/time if provided and in future
+    if (customReminderDateTime != null && customReminderDateTime.isAfter(now)) {
+      final notifId = (taskId * 1000 + 999) % 100000000;
+      final scheduledTz =
+          tz.TZDateTime.from(customReminderDateTime, tz.local);
+      const androidDetails = AndroidNotificationDetails(
+        'task_reminders_channel',
+        'Task & Call Reminders',
+        importance: Importance.max,
+        priority: Priority.high,
+        icon: '@mipmap/ic_launcher',
+      );
+      const notificationDetails = NotificationDetails(android: androidDetails);
+
+      try {
+        await _notificationsPlugin.zonedSchedule(
+          notifId,
+          '⏰ Reminder: $title',
+          description ?? 'Scheduled task reminder',
+          scheduledTz,
+          notificationDetails,
+          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        );
+        scheduled.add({
+          'notification_id': notifId,
+          'reminder_date_time': customReminderDateTime.toIso8601String(),
+          'minutes_before': 0,
+          'repeat_interval': 'Custom',
+        });
+      } catch (_) {}
+    }
+
+    return scheduled;
+  }
+
+  /// Cancels all scheduled notification IDs for a task
+  Future<void> cancelMultipleTaskReminders(List<int> notificationIds) async {
+    for (final notifId in notificationIds) {
+      try {
+        await _notificationsPlugin.cancel(notifId);
+      } catch (_) {}
+    }
+  }
+
   /// Schedules a planner/calendar event reminder ahead of time
   Future<bool> scheduleEventReminder({
     required int id,

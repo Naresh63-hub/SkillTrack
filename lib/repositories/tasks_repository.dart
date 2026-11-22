@@ -14,6 +14,7 @@ class TasksRepository {
     String? category,
     String? priority,
     bool? isCompleted,
+    String? status,
     String? searchQuery,
     String sortBy = 'due_date_asc',
   }) async {
@@ -32,6 +33,12 @@ class TasksRepository {
       whereArgs.add(priority);
     }
 
+    if (status != null && status.isNotEmpty && status != 'All') {
+      final stCond = 'status = ?';
+      whereClause = whereClause == null ? stCond : '$whereClause AND $stCond';
+      whereArgs.add(status);
+    }
+
     if (isCompleted != null) {
       final cCond = 'is_completed = ?';
       whereClause = whereClause == null ? cCond : '$whereClause AND $cCond';
@@ -39,8 +46,9 @@ class TasksRepository {
     }
 
     if (searchQuery != null && searchQuery.trim().isNotEmpty) {
-      final sCond = '(title LIKE ? OR description LIKE ?)';
+      final sCond = '(title LIKE ? OR description LIKE ? OR tags LIKE ?)';
       whereClause = whereClause == null ? sCond : '$whereClause AND $sCond';
+      whereArgs.add('%${searchQuery.trim()}%');
       whereArgs.add('%${searchQuery.trim()}%');
       whereArgs.add('%${searchQuery.trim()}%');
     }
@@ -51,9 +59,11 @@ class TasksRepository {
         orderBy = 'due_date DESC';
         break;
       case 'priority_desc':
-        // High, Medium, Low
         orderBy =
-            "CASE priority WHEN 'High' THEN 1 WHEN 'Medium' THEN 2 WHEN 'Low' THEN 3 ELSE 4 END ASC, due_date ASC";
+            "CASE priority WHEN 'Urgent' THEN 1 WHEN 'High' THEN 2 WHEN 'Medium' THEN 3 WHEN 'Low' THEN 4 ELSE 5 END ASC, due_date ASC";
+        break;
+      case 'title_asc':
+        orderBy = 'title ASC';
         break;
       case 'due_date_asc':
       default:
@@ -99,20 +109,191 @@ class TasksRepository {
     final db = await _dbHelper.database;
     final now = DateTime.now().toIso8601String();
     await StreakCalculator.recordTodayActive();
+    final newCompleted = !currentStatus;
+    final newStatus = newCompleted ? 'Completed' : 'In Progress';
+
+    final res = await db.update(
+      'tasks',
+      {
+        'is_completed': newCompleted ? 1 : 0,
+        'status': newStatus,
+        'completed_at': newCompleted ? now : null,
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+
+    if (newCompleted) {
+      await _onTaskCompleted(id);
+    }
+    return res;
+  }
+
+  Future<int> restoreTask(int id) async {
+    final db = await _dbHelper.database;
     return await db.update(
       'tasks',
       {
-        'is_completed': currentStatus ? 0 : 1,
-        'completed_at': currentStatus ? null : now,
+        'is_completed': 0,
+        'status': 'In Progress',
+        'completed_at': null,
       },
       where: 'id = ?',
       whereArgs: [id],
     );
   }
 
+  Future<int> duplicateTask(int id) async {
+    final task = await getTaskById(id);
+    if (task == null) return -1;
+
+    final copy = task.copyWith(
+      id: null,
+      title: '${task.title} (Copy)',
+      isCompleted: false,
+      status: 'Not Started',
+      completedAt: null,
+      creationDate: DateTime.now().toIso8601String(),
+    );
+    return await addTask(copy);
+  }
+
+  Future<int> bulkCompleteTasks(List<int> ids) async {
+    if (ids.isEmpty) return 0;
+    final db = await _dbHelper.database;
+    final now = DateTime.now().toIso8601String();
+    await StreakCalculator.recordTodayActive();
+
+    int count = 0;
+    for (final id in ids) {
+      count += await db.update(
+        'tasks',
+        {
+          'is_completed': 1,
+          'status': 'Completed',
+          'completed_at': now,
+        },
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      await _onTaskCompleted(id);
+    }
+    return count;
+  }
+
+  Future<int> bulkDeleteTasks(List<int> ids) async {
+    if (ids.isEmpty) return 0;
+    final db = await _dbHelper.database;
+    int count = 0;
+    for (final id in ids) {
+      await deleteTaskReminders(id);
+      count += await db.delete('tasks', where: 'id = ?', whereArgs: [id]);
+    }
+    return count;
+  }
+
   Future<int> deleteTask(int id) async {
     final db = await _dbHelper.database;
+    await deleteTaskReminders(id);
     return await db.delete('tasks', where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// Learning integration: completing a task updates linked Skill progress
+  Future<void> _onTaskCompleted(int taskId) async {
+    try {
+      final task = await getTaskById(taskId);
+      if (task == null) return;
+
+      final db = await _dbHelper.database;
+      // 1. Skill progress boost
+      if (task.relatedSkillId != null) {
+        final skillRes = await db.query(
+          'skills',
+          where: 'id = ?',
+          whereArgs: [task.relatedSkillId],
+        );
+        if (skillRes.isNotEmpty) {
+          final currentProg =
+              (skillRes.first['progress_percentage'] as num?)?.toDouble() ?? 0.0;
+          final updatedProg = (currentProg + 5.0).clamp(0.0, 100.0);
+          await db.update(
+            'skills',
+            {
+              'progress_percentage': updatedProg,
+              'updated_at': DateTime.now().toIso8601String(),
+            },
+            where: 'id = ?',
+            whereArgs: [task.relatedSkillId],
+          );
+        }
+      }
+
+      // 2. DSA practice integration
+      if (task.category == 'DSA' || task.category == 'Coding Practice') {
+        final topicRes = await db.query(
+          'placement_topics',
+          where: 'track = ?',
+          whereArgs: ['DSA'],
+          limit: 1,
+        );
+        if (topicRes.isNotEmpty) {
+          final currentSolved =
+              topicRes.first['problems_solved'] as int? ?? 0;
+          await db.update(
+            'placement_topics',
+            {
+              'problems_solved': currentSolved + 1,
+              'updated_at': DateTime.now().toIso8601String(),
+            },
+            where: 'id = ?',
+            whereArgs: [topicRes.first['id']],
+          );
+        }
+      }
+    } catch (_) {}
+  }
+
+  // --- Task Reminders in SQLite ---
+  Future<void> saveTaskReminders(
+      int taskId, List<Map<String, dynamic>> reminders) async {
+    final db = await _dbHelper.database;
+    await db.delete('task_reminders', where: 'task_id = ?', whereArgs: [taskId]);
+    for (final r in reminders) {
+      await db.insert('task_reminders', {
+        'task_id': taskId,
+        'notification_id': r['notification_id'],
+        'reminder_date_time': r['reminder_date_time'],
+        'minutes_before': r['minutes_before'],
+        'repeat_interval': r['repeat_interval'] ?? 'None',
+        'is_triggered': 0,
+      });
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getTaskReminders(int taskId) async {
+    final db = await _dbHelper.database;
+    return await db.query(
+      'task_reminders',
+      where: 'task_id = ?',
+      whereArgs: [taskId],
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getAllPendingReminders() async {
+    final db = await _dbHelper.database;
+    return await db.query(
+      'task_reminders',
+      where: 'is_triggered = 0',
+    );
+  }
+
+  Future<int> deleteTaskReminders(int taskId) async {
+    final db = await _dbHelper.database;
+    return await db.delete(
+      'task_reminders',
+      where: 'task_id = ?',
+      whereArgs: [taskId],
+    );
   }
 
   Future<Map<String, int>> getTaskCounts() async {
@@ -127,10 +308,43 @@ class TasksRepository {
               .rawQuery('SELECT COUNT(*) FROM tasks WHERE is_completed = 0'),
         ) ??
         0;
+    final totalCount = completedCount + pendingCount;
+
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day).toIso8601String();
+    final todayEnd =
+        DateTime(now.year, now.month, now.day, 23, 59, 59).toIso8601String();
+
+    final todayCount = Sqflite.firstIntValue(
+          await db.rawQuery(
+            'SELECT COUNT(*) FROM tasks WHERE is_completed = 0 AND due_date >= ? AND due_date <= ?',
+            [todayStart, todayEnd],
+          ),
+        ) ??
+        0;
+
+    final overdueCount = Sqflite.firstIntValue(
+          await db.rawQuery(
+            'SELECT COUNT(*) FROM tasks WHERE is_completed = 0 AND due_date < ?',
+            [todayStart],
+          ),
+        ) ??
+        0;
+
+    final importantCount = Sqflite.firstIntValue(
+          await db.rawQuery(
+            "SELECT COUNT(*) FROM tasks WHERE is_completed = 0 AND (priority = 'High' OR priority = 'Urgent')",
+          ),
+        ) ??
+        0;
+
     return {
       'completed': completedCount,
       'pending': pendingCount,
-      'total': completedCount + pendingCount,
+      'total': totalCount,
+      'today': todayCount,
+      'overdue': overdueCount,
+      'important': importantCount,
     };
   }
 
