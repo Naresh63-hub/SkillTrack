@@ -7,14 +7,35 @@ import 'ai_service.dart';
 class MockInterviewService {
   final MockInterviewRepository _repository = MockInterviewRepository();
 
-  static const List<String> categories = [
+  static const List<String> technicalCategories = [
+    'Data Structures and Algorithms',
     'Python',
     'Java',
     'SQL',
+    'HTML/CSS/JavaScript',
+    'AI/ML',
+  ];
+
+  static const List<String> hrCategories = [
+    'HR & Behavioral',
+    'STAR Behavioral',
+    'Leadership & Culture',
+    'Teamwork & Conflict',
+    'Career Goals & Ambition',
+  ];
+
+  static const List<String> categories = [
     'Data Structures and Algorithms',
+    'Python',
+    'Java',
+    'SQL',
     'HTML/CSS/JavaScript',
     'AI/ML',
     'HR & Behavioral',
+    'STAR Behavioral',
+    'Leadership & Culture',
+    'Teamwork & Conflict',
+    'Career Goals & Ambition',
   ];
 
   static const List<String> difficulties = [
@@ -170,6 +191,42 @@ Respond ONLY in valid JSON with this format:
           'What is the role of an activation function in neural networks, and why is ReLU often preferred over Sigmoid?',
           'Explain precision, recall, F1-score, and ROC-AUC. When is accuracy a misleading metric?',
           'What is the Transformer architecture and how does the self-attention mechanism work?',
+        ];
+
+      case 'STAR Behavioral':
+        return [
+          'Give me an example of a time when you faced a difficult problem with no clear solution. What Situation, Task, Action, and Result occurred?',
+          'Describe a situation where a project requirement changed drastically near the deadline. How did you adapt your plan and execute?',
+          'Tell me about an instance where you identified a bug or performance bottleneck before users noticed it. What actions did you take?',
+          'Describe a high-stress situation during exam or product release week and how you organized your priorities to deliver results.',
+          'Tell me about a time you had to persuade team members or a professor to adopt your technical architecture approach.',
+        ];
+
+      case 'Leadership & Culture':
+        return [
+          'Describe a scenario where you stepped up to lead a project or initiative without being explicitly assigned.',
+          'How do you mentor junior peers or classmates who are struggling with foundational programming concepts?',
+          'What engineering culture traits (transparency, blameless postmortems, code reviews) do you value most and why?',
+          'How do you balance writing pristine, well-architected code against delivering quickly in a deadline-driven setting?',
+          'Describe an instance where you received harsh constructive criticism on your code. How did you process and apply the feedback?',
+        ];
+
+      case 'Teamwork & Conflict':
+        return [
+          'Describe a situation where you had a disagreement with a team member or mentor over technical decisions. How did you reach consensus?',
+          'How do you handle working with a teammate who is not pulling their weight or communicating asynchronously?',
+          'Tell me about a cross-functional collaboration experience (e.g., working with designers, PMs, or testers). What made it successful?',
+          'How do you approach code reviews when you disagree with a pull request submitter\'s chosen architectural pattern?',
+          'Describe how you foster psychological safety and open discussion in team planning sessions.',
+        ];
+
+      case 'Career Goals & Ambition':
+        return [
+          'Where do you see yourself technically and professionally in the next 2 to 3 years?',
+          'Why are you excited about our company\'s mission and engineering stack compared to other opportunities?',
+          'Which technical skills are currently at the top of your learning roadmap and what projects are you building to master them?',
+          'How do you determine when a technology is worth adopting vs when it is just an industry fad?',
+          'What does exceptional engineering craft mean to you, and how do you practice it daily?',
         ];
 
       case 'HR & Behavioral':

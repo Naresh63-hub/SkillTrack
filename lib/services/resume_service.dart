@@ -8,6 +8,12 @@ import '../models/project.dart';
 import '../models/certificate.dart';
 import '../models/achievement.dart';
 
+enum ResumeTemplate {
+  modernLavender,
+  classicAtsMonochrome,
+  compactOnePage,
+}
+
 class ResumeData {
   final StudentProfile profile;
   final List<Education> education;
@@ -27,15 +33,63 @@ class ResumeData {
 }
 
 class ResumeService {
-  /// Builds a clean, ATS-compliant professional PDF resume.
-  static Future<Uint8List> generateResumePdf(ResumeData data) async {
+  /// Builds a clean, ATS-compliant professional PDF resume with template support.
+  static Future<Uint8List> generateResumePdf(
+    ResumeData data, {
+    ResumeTemplate template = ResumeTemplate.modernLavender,
+  }) async {
     final pdf = pw.Document();
 
     final profile = data.profile;
-    final primaryColor = PdfColor.fromHex('#21133F');
-    final accentColor = PdfColor.fromHex('#6D28D9');
-    final textDark = PdfColor.fromHex('#1F2937');
-    final textMuted = PdfColor.fromHex('#4B5563');
+
+    final PdfColor primaryColor;
+    final PdfColor accentColor;
+    final PdfColor textDark;
+    final PdfColor textMuted;
+    final double marginHorizontal;
+    final double marginVertical;
+    final double sectionSpacing;
+
+    switch (template) {
+      case ResumeTemplate.classicAtsMonochrome:
+        primaryColor = PdfColors.black;
+        accentColor = PdfColor.fromHex('#222222');
+        textDark = PdfColors.black;
+        textMuted = PdfColor.fromHex('#374151');
+        marginHorizontal = 36;
+        marginVertical = 36;
+        sectionSpacing = 12;
+        break;
+      case ResumeTemplate.compactOnePage:
+        primaryColor = PdfColor.fromHex('#1E1B4B');
+        accentColor = PdfColor.fromHex('#4338CA');
+        textDark = PdfColor.fromHex('#111827');
+        textMuted = PdfColor.fromHex('#4B5563');
+        marginHorizontal = 28;
+        marginVertical = 26;
+        sectionSpacing = 8;
+        break;
+      case ResumeTemplate.modernLavender:
+        primaryColor = PdfColor.fromHex('#21133F');
+        accentColor = PdfColor.fromHex('#6D28D9');
+        textDark = PdfColor.fromHex('#1F2937');
+        textMuted = PdfColor.fromHex('#4B5563');
+        marginHorizontal = 36;
+        marginVertical = 36;
+        sectionSpacing = 14;
+        break;
+    }
+
+    // Separate internships and credentials
+    final internships = data.certificates
+        .where((c) =>
+            c.category.toLowerCase().contains('internship') ||
+            c.name.toLowerCase().contains('intern') ||
+            c.name.toLowerCase().contains('experience'))
+        .toList();
+    final certsList = data.certificates
+        .where((c) => !internships.contains(c))
+        .toList();
 
     // Group skills by category
     final skillsByCategory = <String, List<String>>{};
@@ -46,12 +100,13 @@ class ResumeService {
     pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.symmetric(horizontal: 36, vertical: 36),
+        margin: pw.EdgeInsets.symmetric(
+            horizontal: marginHorizontal, vertical: marginVertical),
         build: (pw.Context context) {
           return [
             // Header
             pw.Container(
-              padding: const pw.EdgeInsets.only(bottom: 12),
+              padding: const pw.EdgeInsets.only(bottom: 10),
               decoration: pw.BoxDecoration(
                 border: pw.Border(
                   bottom: pw.BorderSide(color: accentColor, width: 2),
@@ -63,48 +118,43 @@ class ResumeService {
                   pw.Text(
                     profile.name.toUpperCase(),
                     style: pw.TextStyle(
-                      fontSize: 22,
+                      fontSize: template == ResumeTemplate.compactOnePage ? 20 : 22,
                       fontWeight: pw.FontWeight.bold,
                       color: primaryColor,
-                      letterSpacing: 1.2,
+                      letterSpacing: 1.1,
                     ),
                   ),
                   if (profile.targetJobRole.isNotEmpty) ...[
-                    pw.SizedBox(height: 4),
+                    pw.SizedBox(height: 3),
                     pw.Text(
                       profile.targetJobRole,
                       style: pw.TextStyle(
-                        fontSize: 13,
+                        fontSize: 12.5,
                         fontWeight: pw.FontWeight.bold,
                         color: accentColor,
                       ),
                     ),
                   ],
-                  pw.SizedBox(height: 6),
+                  pw.SizedBox(height: 5),
                   pw.Wrap(
-                    spacing: 14,
-                    runSpacing: 4,
+                    spacing: 12,
+                    runSpacing: 3,
                     children: [
                       if (profile.email.isNotEmpty)
                         pw.Text(profile.email,
-                            style:
-                                pw.TextStyle(fontSize: 9.5, color: textMuted)),
+                            style: pw.TextStyle(fontSize: 9, color: textMuted)),
                       if (profile.phone.isNotEmpty)
                         pw.Text(profile.phone,
-                            style:
-                                pw.TextStyle(fontSize: 9.5, color: textMuted)),
+                            style: pw.TextStyle(fontSize: 9, color: textMuted)),
                       if (profile.city.isNotEmpty)
                         pw.Text(profile.city,
-                            style:
-                                pw.TextStyle(fontSize: 9.5, color: textMuted)),
+                            style: pw.TextStyle(fontSize: 9, color: textMuted)),
                       if (profile.githubUrl.isNotEmpty)
                         pw.Text(profile.githubUrl,
-                            style:
-                                pw.TextStyle(fontSize: 9.5, color: textMuted)),
+                            style: pw.TextStyle(fontSize: 9, color: textMuted)),
                       if (profile.linkedinUrl.isNotEmpty)
                         pw.Text(profile.linkedinUrl,
-                            style:
-                                pw.TextStyle(fontSize: 9.5, color: textMuted)),
+                            style: pw.TextStyle(fontSize: 9, color: textMuted)),
                     ],
                   ),
                 ],
@@ -113,24 +163,24 @@ class ResumeService {
 
             // Professional Summary
             if (profile.bio.isNotEmpty) ...[
-              pw.SizedBox(height: 12),
+              pw.SizedBox(height: sectionSpacing),
               _buildSectionTitle('PROFESSIONAL SUMMARY', accentColor),
               pw.SizedBox(height: 4),
               pw.Text(
                 profile.bio,
                 style:
-                    pw.TextStyle(fontSize: 10, color: textDark, lineSpacing: 2),
+                    pw.TextStyle(fontSize: 9.5, color: textDark, lineSpacing: 1.8),
               ),
             ],
 
             // Education
             if (data.education.isNotEmpty) ...[
-              pw.SizedBox(height: 14),
+              pw.SizedBox(height: sectionSpacing),
               _buildSectionTitle('EDUCATION', accentColor),
-              pw.SizedBox(height: 6),
+              pw.SizedBox(height: 5),
               ...data.education.map((edu) {
                 return pw.Padding(
-                  padding: const pw.EdgeInsets.only(bottom: 6),
+                  padding: const pw.EdgeInsets.only(bottom: 5),
                   child: pw.Row(
                     mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -142,7 +192,7 @@ class ResumeService {
                             pw.Text(
                               edu.institution,
                               style: pw.TextStyle(
-                                fontSize: 10.5,
+                                fontSize: 10,
                                 fontWeight: pw.FontWeight.bold,
                                 color: textDark,
                               ),
@@ -150,7 +200,7 @@ class ResumeService {
                             pw.Text(
                               '${edu.degree} in ${edu.fieldOfStudy}',
                               style:
-                                  pw.TextStyle(fontSize: 9.5, color: textMuted),
+                                  pw.TextStyle(fontSize: 9, color: textMuted),
                             ),
                           ],
                         ),
@@ -161,7 +211,7 @@ class ResumeService {
                           pw.Text(
                             '${edu.startYear} - ${edu.endYear}',
                             style: pw.TextStyle(
-                              fontSize: 9.5,
+                              fontSize: 9,
                               fontWeight: pw.FontWeight.bold,
                               color: textMuted,
                             ),
@@ -171,7 +221,7 @@ class ResumeService {
                             pw.Text(
                               edu.gradeOrCgpa!,
                               style: pw.TextStyle(
-                                fontSize: 9.5,
+                                fontSize: 9,
                                 fontWeight: pw.FontWeight.bold,
                                 color: accentColor,
                               ),
@@ -184,28 +234,82 @@ class ResumeService {
               }),
             ],
 
+            // Internships & Work Experience (if present)
+            if (internships.isNotEmpty) ...[
+              pw.SizedBox(height: sectionSpacing),
+              _buildSectionTitle('INTERNSHIPS & EXPERIENCE', accentColor),
+              pw.SizedBox(height: 5),
+              ...internships.map((internship) {
+                return pw.Padding(
+                  padding: const pw.EdgeInsets.only(bottom: 6),
+                  child: pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Expanded(
+                        child: pw.Column(
+                          crossAxisAlignment: pw.CrossAxisAlignment.start,
+                          children: [
+                            pw.Text(
+                              internship.name,
+                              style: pw.TextStyle(
+                                fontSize: 10,
+                                fontWeight: pw.FontWeight.bold,
+                                color: textDark,
+                              ),
+                            ),
+                            pw.Text(
+                              internship.issuingOrganization,
+                              style: pw.TextStyle(
+                                fontSize: 9,
+                                color: textMuted,
+                                fontStyle: pw.FontStyle.italic,
+                              ),
+                            ),
+                            if (internship.description != null &&
+                                internship.description!.isNotEmpty) ...[
+                              pw.SizedBox(height: 2),
+                              pw.Text(
+                                internship.description!,
+                                style: pw.TextStyle(
+                                    fontSize: 8.5, color: textDark),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      pw.Text(
+                        internship.completionDate,
+                        style: pw.TextStyle(fontSize: 8.5, color: textMuted),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            ],
+
             // Technical Skills
             if (skillsByCategory.isNotEmpty) ...[
-              pw.SizedBox(height: 14),
+              pw.SizedBox(height: sectionSpacing),
               _buildSectionTitle('TECHNICAL SKILLS', accentColor),
-              pw.SizedBox(height: 6),
+              pw.SizedBox(height: 5),
               ...skillsByCategory.entries.map((entry) {
                 return pw.Padding(
-                  padding: const pw.EdgeInsets.only(bottom: 4),
+                  padding: const pw.EdgeInsets.only(bottom: 3.5),
                   child: pw.RichText(
                     text: pw.TextSpan(
                       children: [
                         pw.TextSpan(
                           text: '${entry.key}: ',
                           style: pw.TextStyle(
-                            fontSize: 9.5,
+                            fontSize: 9,
                             fontWeight: pw.FontWeight.bold,
                             color: textDark,
                           ),
                         ),
                         pw.TextSpan(
                           text: entry.value.join(', '),
-                          style: pw.TextStyle(fontSize: 9.5, color: textMuted),
+                          style: pw.TextStyle(fontSize: 9, color: textMuted),
                         ),
                       ],
                     ),
@@ -216,26 +320,20 @@ class ResumeService {
 
             // Projects
             if (data.projects.isNotEmpty) ...[
-              pw.SizedBox(height: 14),
+              pw.SizedBox(height: sectionSpacing),
               _buildSectionTitle('KEY PROJECTS', accentColor),
-              pw.SizedBox(height: 6),
+              pw.SizedBox(height: 5),
               ...data.projects.map((proj) {
                 final links = <String>[];
                 if (proj.githubUrl != null && proj.githubUrl!.isNotEmpty) {
                   links.add('GitHub: ${proj.githubUrl}');
-                }
-                if (proj.vercelUrl != null && proj.vercelUrl!.isNotEmpty) {
-                  links.add('Vercel: ${proj.vercelUrl}');
-                }
-                if (proj.renderUrl != null && proj.renderUrl!.isNotEmpty) {
-                  links.add('Render: ${proj.renderUrl}');
                 }
                 if (proj.liveDemoUrl != null && proj.liveDemoUrl!.isNotEmpty) {
                   links.add('Demo: ${proj.liveDemoUrl}');
                 }
 
                 return pw.Padding(
-                  padding: const pw.EdgeInsets.only(bottom: 8),
+                  padding: const pw.EdgeInsets.only(bottom: 6),
                   child: pw.Column(
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
@@ -245,7 +343,7 @@ class ResumeService {
                           pw.Text(
                             proj.name,
                             style: pw.TextStyle(
-                              fontSize: 10.5,
+                              fontSize: 10,
                               fontWeight: pw.FontWeight.bold,
                               color: textDark,
                             ),
@@ -254,64 +352,50 @@ class ResumeService {
                             pw.Text(
                               proj.status,
                               style:
-                                  pw.TextStyle(fontSize: 9, color: accentColor),
+                                  pw.TextStyle(fontSize: 8.5, color: accentColor),
                             ),
                         ],
                       ),
                       if (proj.technologies.isNotEmpty)
                         pw.Text(
-                          'Technologies: ${proj.technologies.join(', ')}',
+                          'Tech Stack: ${proj.technologies.join(', ')}',
                           style: pw.TextStyle(
-                            fontSize: 9,
+                            fontSize: 8.5,
                             fontStyle: pw.FontStyle.italic,
                             color: textMuted,
                           ),
                         ),
                       if (links.isNotEmpty) ...[
-                        pw.SizedBox(height: 2),
+                        pw.SizedBox(height: 1.5),
                         pw.Text(
                           links.join('  •  '),
                           style: pw.TextStyle(
-                            fontSize: 8,
-                            color: PdfColor.fromHex('#2563EB'),
+                            fontSize: 7.5,
+                            color: template == ResumeTemplate.classicAtsMonochrome
+                                ? textMuted
+                                : PdfColor.fromHex('#2563EB'),
                           ),
                         ),
                       ],
-                      pw.SizedBox(height: 3),
+                      pw.SizedBox(height: 2),
                       pw.Text(
                         proj.shortDescription,
-                        style: pw.TextStyle(fontSize: 9.5, color: textDark),
+                        style: pw.TextStyle(fontSize: 9, color: textDark),
                       ),
-                      if (proj.keyFeatures != null &&
-                          proj.keyFeatures!.isNotEmpty) ...[
-                        pw.SizedBox(height: 2),
-                        ...proj.keyFeatures!
-                            .split('\n')
-                            .where((l) => l.trim().isNotEmpty)
-                            .map((feat) {
-                          return pw.Padding(
-                            padding: const pw.EdgeInsets.only(left: 8, top: 1),
-                            child: pw.Text('• $feat',
-                                style: pw.TextStyle(
-                                    fontSize: 8.5, color: textMuted)),
-                          );
-                        }),
-                      ],
                     ],
                   ),
                 );
               }),
             ],
 
-            // Certifications & Credentials
-            if (data.certificates.isNotEmpty) ...[
-              pw.SizedBox(height: 14),
+            // Certifications
+            if (certsList.isNotEmpty) ...[
+              pw.SizedBox(height: sectionSpacing),
               _buildSectionTitle('CERTIFICATIONS & CREDENTIALS', accentColor),
-              pw.SizedBox(height: 6),
-              ...data.certificates.map((cert) {
-                final isInternship = cert.category.contains('Internship');
+              pw.SizedBox(height: 5),
+              ...certsList.map((cert) {
                 return pw.Padding(
-                  padding: const pw.EdgeInsets.only(bottom: 5),
+                  padding: const pw.EdgeInsets.only(bottom: 4),
                   child: pw.Row(
                     mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                     children: [
@@ -319,28 +403,13 @@ class ResumeService {
                         child: pw.Column(
                           crossAxisAlignment: pw.CrossAxisAlignment.start,
                           children: [
-                            pw.Row(
-                              children: [
-                                pw.Text(
-                                  cert.name,
-                                  style: pw.TextStyle(
-                                    fontSize: 9.5,
-                                    fontWeight: pw.FontWeight.bold,
-                                    color: textDark,
-                                  ),
-                                ),
-                                if (isInternship) ...[
-                                  pw.SizedBox(width: 4),
-                                  pw.Text(
-                                    '[Internship]',
-                                    style: pw.TextStyle(
-                                      fontSize: 7.5,
-                                      fontWeight: pw.FontWeight.bold,
-                                      color: accentColor,
-                                    ),
-                                  ),
-                                ],
-                              ],
+                            pw.Text(
+                              cert.name,
+                              style: pw.TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: pw.FontWeight.bold,
+                                color: textDark,
+                              ),
                             ),
                             pw.Text(
                               cert.issuingOrganization,
@@ -352,7 +421,7 @@ class ResumeService {
                       ),
                       pw.Text(
                         cert.completionDate,
-                        style: pw.TextStyle(fontSize: 9, color: textMuted),
+                        style: pw.TextStyle(fontSize: 8.5, color: textMuted),
                       ),
                     ],
                   ),
@@ -360,21 +429,21 @@ class ResumeService {
               }),
             ],
 
-            // Achievements
+            // Honors & Achievements
             if (data.achievements.isNotEmpty) ...[
-              pw.SizedBox(height: 14),
+              pw.SizedBox(height: sectionSpacing),
               _buildSectionTitle('HONORS & ACHIEVEMENTS', accentColor),
-              pw.SizedBox(height: 6),
+              pw.SizedBox(height: 5),
               ...data.achievements.map((ach) {
                 return pw.Padding(
-                  padding: const pw.EdgeInsets.only(bottom: 4),
+                  padding: const pw.EdgeInsets.only(bottom: 3.5),
                   child: pw.Column(
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
                       pw.Text(
                         '• ${ach.title}',
                         style: pw.TextStyle(
-                          fontSize: 9.5,
+                          fontSize: 9,
                           fontWeight: pw.FontWeight.bold,
                           color: textDark,
                         ),
@@ -382,11 +451,11 @@ class ResumeService {
                       if (ach.description != null &&
                           ach.description!.isNotEmpty)
                         pw.Padding(
-                          padding: const pw.EdgeInsets.only(left: 10),
+                          padding: const pw.EdgeInsets.only(left: 8),
                           child: pw.Text(
                             ach.description!,
                             style:
-                                pw.TextStyle(fontSize: 8.5, color: textMuted),
+                                pw.TextStyle(fontSize: 8, color: textMuted),
                           ),
                         ),
                     ],

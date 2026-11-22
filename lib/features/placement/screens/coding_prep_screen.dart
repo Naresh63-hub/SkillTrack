@@ -112,6 +112,13 @@ class _CodingPrepScreenState extends State<CodingPrepScreen> {
         'link': 'https://leetcode.com/tag/linked-list/'
       },
       {
+        'topic': 'Searching & Sorting (Binary Search, Merge Sort)',
+        'solved': 0,
+        'att': 0,
+        'diff': 'Medium',
+        'link': 'https://leetcode.com/tag/binary-search/'
+      },
+      {
         'topic': 'Binary Trees & Traversals (BFS/DFS)',
         'solved': 0,
         'att': 0,

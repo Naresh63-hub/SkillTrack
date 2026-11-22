@@ -14,7 +14,7 @@
   <img src="https://img.shields.io/badge/Platform-Android%20%7C%20Web-4285F4?logo=googleplay&logoColor=white" alt="Android & Web"/>
   <img src="https://img.shields.io/badge/Architecture-Offline--First%20SQLite-003B57?logo=sqlite&logoColor=white" alt="Offline-First SQLite"/>
   <img src="https://img.shields.io/badge/Material%203-Lavender%20Light%20%26%20Dark-7C3AED" alt="Material 3 Lavender"/>
-  <img src="https://img.shields.io/badge/Tests-119%20Passing-brightgreen?logo=checkmarx&logoColor=white" alt="119 Passing Tests"/>
+  <img src="https://img.shields.io/badge/Tests-131%20Passing-brightgreen?logo=checkmarx&logoColor=white" alt="131 Passing Tests"/>
   <img src="https://img.shields.io/badge/Analyzer-0%20Issues-brightgreen" alt="0 Analyzer Issues"/>
 </p>
 

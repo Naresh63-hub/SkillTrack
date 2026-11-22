@@ -22,6 +22,7 @@ class _MockInterviewSetupScreenState extends State<MockInterviewSetupScreen> {
   final ProfileRepository _profileRepo = ProfileRepository();
 
   String _selectedRole = 'Software Engineer';
+  String _selectedMode = 'Technical';
   String _selectedCategory = 'Data Structures and Algorithms';
   String _selectedDifficulty = 'Intermediate';
   bool _isLoading = true;
@@ -115,6 +116,11 @@ class _MockInterviewSetupScreenState extends State<MockInterviewSetupScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (_pastInterviews.isNotEmpty) ...[
+                    _buildPerformanceSummaryCard(),
+                    const SizedBox(height: 18),
+                  ],
+
                   // Hero Configuration Card
                   _buildSetupCard(),
                   const SizedBox(height: 24),
@@ -127,7 +133,128 @@ class _MockInterviewSetupScreenState extends State<MockInterviewSetupScreen> {
     );
   }
 
+  Widget _buildPerformanceSummaryCard() {
+    final total = _pastInterviews.length;
+    final totalScore = _pastInterviews.fold<double>(
+        0.0, (acc, item) => acc + item.overallScore);
+    final avgScore = (totalScore / total).round();
+    final bestScore = _pastInterviews
+        .map((e) => e.overallScore.round())
+        .reduce((a, b) => a > b ? a : b);
+
+    return CustomCard(
+      padding: const EdgeInsets.all(16),
+      borderRadius: 18,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.analytics_outlined,
+                  size: 18, color: AppColors.primaryPurple),
+              SizedBox(width: 8),
+              Text(
+                'Interview Analytics Summary',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.primaryText,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _buildMetricTile(
+                  label: 'Completed',
+                  value: '$total',
+                  subtext: 'Rounds',
+                  color: AppColors.primaryPurple,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildMetricTile(
+                  label: 'Average Score',
+                  value: '$avgScore%',
+                  subtext: 'Verbal Rubrics',
+                  color: avgScore >= 75
+                      ? AppColors.success
+                      : AppColors.gradientHighlight,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildMetricTile(
+                  label: 'High Score',
+                  value: '$bestScore%',
+                  subtext: 'Personal Best',
+                  color: AppColors.success,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMetricTile({
+    required String label,
+    required String value,
+    required String subtext,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: AppColors.secondaryCard,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 10.5,
+              color: AppColors.mutedText,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            subtext,
+            style: const TextStyle(
+              fontSize: 9.5,
+              color: AppColors.secondaryText,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSetupCard() {
+    final activeCategories = _selectedMode == 'Technical'
+        ? MockInterviewService.technicalCategories
+        : MockInterviewService.hrCategories;
+
     return CustomCard(
       padding: const EdgeInsets.all(18),
       child: Column(
@@ -158,7 +285,7 @@ class _MockInterviewSetupScreenState extends State<MockInterviewSetupScreen> {
                       ),
                     ),
                     Text(
-                      'AI evaluates actual answers with placement scoring',
+                      'Timed verbal practice with STAR structured rubrics',
                       style: TextStyle(
                         fontSize: 11,
                         color: AppColors.mutedText,
@@ -169,7 +296,118 @@ class _MockInterviewSetupScreenState extends State<MockInterviewSetupScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
+
+          // Round Mode Toggle (Technical vs HR)
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: AppColors.secondaryCard,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    onTap: () {
+                      setState(() {
+                        _selectedMode = 'Technical';
+                        if (!MockInterviewService.technicalCategories
+                            .contains(_selectedCategory)) {
+                          _selectedCategory =
+                              MockInterviewService.technicalCategories.first;
+                        }
+                      });
+                    },
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      decoration: BoxDecoration(
+                        color: _selectedMode == 'Technical'
+                            ? AppColors.primaryPurple
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      alignment: Alignment.center,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.code_rounded,
+                            size: 15,
+                            color: _selectedMode == 'Technical'
+                                ? Colors.white
+                                : AppColors.secondaryText,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Technical Round',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: _selectedMode == 'Technical'
+                                  ? Colors.white
+                                  : AppColors.secondaryText,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: InkWell(
+                    onTap: () {
+                      setState(() {
+                        _selectedMode = 'HR & Behavioral';
+                        if (!MockInterviewService.hrCategories
+                            .contains(_selectedCategory)) {
+                          _selectedCategory =
+                              MockInterviewService.hrCategories.first;
+                        }
+                      });
+                    },
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      decoration: BoxDecoration(
+                        color: _selectedMode == 'HR & Behavioral'
+                            ? AppColors.primaryPurple
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      alignment: Alignment.center,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.groups_rounded,
+                            size: 15,
+                            color: _selectedMode == 'HR & Behavioral'
+                                ? Colors.white
+                                : AppColors.secondaryText,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'HR & Behavioral',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: _selectedMode == 'HR & Behavioral'
+                                  ? Colors.white
+                                  : AppColors.secondaryText,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
 
           // 1. Target Role Dropdown
           const Text(
@@ -200,9 +438,11 @@ class _MockInterviewSetupScreenState extends State<MockInterviewSetupScreen> {
           const SizedBox(height: 14),
 
           // 2. Category Chips
-          const Text(
-            'Interview Category',
-            style: TextStyle(
+          Text(
+            _selectedMode == 'Technical'
+                ? 'Technical Domain Category'
+                : 'HR & Behavioral Topic',
+            style: const TextStyle(
               fontSize: 12.5,
               fontWeight: FontWeight.bold,
               color: AppColors.primaryText,
@@ -212,7 +452,7 @@ class _MockInterviewSetupScreenState extends State<MockInterviewSetupScreen> {
           Wrap(
             spacing: 6,
             runSpacing: 6,
-            children: MockInterviewService.categories.map((cat) {
+            children: activeCategories.map((cat) {
               final isSelected = _selectedCategory == cat;
               return ChoiceChip(
                 label: Text(cat),

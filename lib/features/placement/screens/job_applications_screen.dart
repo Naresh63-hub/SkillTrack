@@ -201,9 +201,12 @@ class _JobApplicationsScreenState extends State<JobApplicationsScreen> {
       case 'Selected':
         statusColor = AppColors.success;
         break;
+      case 'Technical Interview':
+      case 'HR Interview':
       case 'Interview':
         statusColor = const Color(0xFFC084FC);
         break;
+      case 'Online Assessment':
       case 'Assessment':
         statusColor = AppColors.brightAccent;
         break;

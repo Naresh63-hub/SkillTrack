@@ -112,13 +112,16 @@ class AppStrings {
   ];
 
   static const List<String> applicationStatuses = [
-    'Interested',
-    'Preparing',
     'Applied',
-    'Assessment',
-    'Interview',
+    'Online Assessment',
+    'Technical Interview',
+    'HR Interview',
     'Selected',
     'Rejected',
+    'Interested',
+    'Preparing',
+    'Assessment',
+    'Interview',
     'Withdrawn',
   ];
 

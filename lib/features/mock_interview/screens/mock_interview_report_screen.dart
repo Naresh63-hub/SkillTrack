@@ -127,35 +127,60 @@ class MockInterviewReportScreen extends StatelessWidget {
 
             // Evaluation Engine Verification Badge
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
                 color: interview.isAiEvaluated
-                    ? const Color(0xFF7C3AED).withValues(alpha: 0.1)
-                    : const Color(0xFFD97706).withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
+                    ? const Color(0xFF7C3AED).withValues(alpha: 0.12)
+                    : const Color(0xFFD97706).withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(14),
                 border: Border.all(
                   color: interview.isAiEvaluated
-                       ? AppColors.primaryPurple.withValues(alpha: 0.4)
-                      : const Color(0xFFD97706).withValues(alpha: 0.4),
+                      ? AppColors.primaryPurple.withValues(alpha: 0.45)
+                      : const Color(0xFFD97706).withValues(alpha: 0.45),
                 ),
               ),
               child: Row(
                 children: [
-                  Icon(
-                    interview.isAiEvaluated
-                        ? Icons.auto_awesome
-                        : Icons.info_outline_rounded,
-                    size: 16,
-                    color: interview.isAiEvaluated
-                        ? AppColors.primaryPurple
-                        : const Color(0xFFD97706),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 7, vertical: 3.5),
+                    decoration: BoxDecoration(
+                      color: interview.isAiEvaluated
+                          ? AppColors.primaryPurple
+                          : const Color(0xFFD97706),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          interview.isAiEvaluated
+                              ? Icons.auto_awesome
+                              : Icons.tune_rounded,
+                          size: 12,
+                          color: Colors.white,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          interview.isAiEvaluated
+                              ? 'AI EVALUATION'
+                              : 'HEURISTIC ENGINE',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       interview.isAiEvaluated
-                          ? 'Evaluated via Live Google Gemini AI based on your technical responses.'
-                          : 'Evaluated via SkillTrack Intelligent Heuristic Engine (Offline Fallback). Add your Gemini key in Settings for live cloud model grading.',
+                          ? 'Graded dynamically by Live Google Gemini AI based on your actual responses.'
+                          : 'Automated 3-Rubric Heuristic Engine (Offline Deterministic Mode). Connect Gemini API key in Profile to enable live cloud grading.',
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w500,

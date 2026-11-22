@@ -66,6 +66,16 @@ class CertificatesRepository {
     return results.map((m) => Certificate.fromMap(m)).toList();
   }
 
+  Future<List<Certificate>> getRecentCertificates({int limit = 3}) async {
+    final db = await _dbHelper.database;
+    final results = await db.query(
+      'certificates',
+      orderBy: 'completion_date DESC',
+      limit: limit,
+    );
+    return results.map((m) => Certificate.fromMap(m)).toList();
+  }
+
   Future<Certificate?> getCertificateById(int id) async {
     final db = await _dbHelper.database;
     final results =

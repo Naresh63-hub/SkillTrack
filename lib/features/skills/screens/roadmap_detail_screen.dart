@@ -121,6 +121,7 @@ class _RoadmapDetailScreenState extends State<RoadmapDetailScreen> {
   Map<String, Skill> _existingSkillsMap = {};
   bool _isLoading = true;
   bool _isImporting = false;
+  String _selectedStageFilter = 'All';
 
   @override
   void initState() {
@@ -217,6 +218,165 @@ class _RoadmapDetailScreenState extends State<RoadmapDetailScreen> {
     }
   }
 
+  Future<void> _showAddCustomMilestoneDialog() async {
+    final nameCtrl = TextEditingController();
+    final descCtrl = TextEditingController();
+    String category = 'Programming Languages';
+    String stage = 'Beginner';
+
+    final categories = [
+      'Programming Languages',
+      'Mobile Development',
+      'Web Development',
+      'Databases',
+      'Frameworks and Libraries',
+      'Cloud and DevOps',
+      'Data Structures and Algorithms',
+      'Developer Tools',
+      'Other',
+    ];
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          backgroundColor: AppColors.roadmapCard,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: const BorderSide(color: AppColors.border),
+          ),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.roadmapPrimary.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(Icons.add_task_rounded,
+                    color: AppColors.roadmapPrimary, size: 20),
+              ),
+              const SizedBox(width: 10),
+              const Text(
+                'Custom Milestone',
+                style: TextStyle(
+                  color: AppColors.roadmapText,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Add custom skills or topics to your career learning path.',
+                  style: TextStyle(
+                    color: AppColors.roadmapSecondaryText,
+                    fontSize: 12,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: nameCtrl,
+                  style: const TextStyle(color: AppColors.roadmapText),
+                  decoration: const InputDecoration(
+                    labelText: 'Milestone / Skill Name',
+                    hintText: 'e.g. GraphQL, Kubernetes, LangChain',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: category,
+                  dropdownColor: AppColors.roadmapCard,
+                  style: const TextStyle(color: AppColors.roadmapText),
+                  decoration: const InputDecoration(labelText: 'Category'),
+                  items: categories
+                      .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                      .toList(),
+                  onChanged: (val) {
+                    if (val != null) setDlgState(() => category = val);
+                  },
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: stage,
+                  dropdownColor: AppColors.roadmapCard,
+                  style: const TextStyle(color: AppColors.roadmapText),
+                  decoration: const InputDecoration(labelText: 'Stage'),
+                  items: ['Beginner', 'Intermediate', 'Advanced']
+                      .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                      .toList(),
+                  onChanged: (val) {
+                    if (val != null) setDlgState(() => stage = val);
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: descCtrl,
+                  maxLines: 2,
+                  style: const TextStyle(color: AppColors.roadmapText),
+                  decoration: const InputDecoration(
+                    labelText: 'Objectives & Notes',
+                    hintText: 'Core concepts or project targets...',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel',
+                  style: TextStyle(color: AppColors.roadmapSecondaryText)),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final name = nameCtrl.text.trim();
+                if (name.isEmpty) return;
+                final desc = descCtrl.text.trim();
+
+                final newSkill = Skill(
+                  name: name,
+                  category: category,
+                  proficiencyLevel: stage,
+                  progressPercentage: 0.0,
+                  notes: desc.isNotEmpty
+                      ? desc
+                      : 'Custom milestone added to ${widget.roadmap.roleName} roadmap.',
+                  dateStarted:
+                      DateTime.now().toIso8601String().split('T').first,
+                );
+
+                await SkillsRepository().addSkill(newSkill);
+                Navigator.of(ctx).pop();
+                await _loadExistingSkills();
+
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                          'Added milestone "$name" to your learning path!'),
+                      backgroundColor: AppColors.roadmapSecondaryCard,
+                    ),
+                  );
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.roadmapPrimary,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Add Milestone'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _openResourceUrl(String url) async {
     final uri = Uri.tryParse(url);
     if (uri != null) {
@@ -258,6 +418,13 @@ class _RoadmapDetailScreenState extends State<RoadmapDetailScreen> {
           ),
         ),
         iconTheme: const IconThemeData(color: AppColors.roadmapText),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.add_task_rounded),
+            tooltip: 'Add Custom Milestone',
+            onPressed: _showAddCustomMilestoneDialog,
+          ),
+        ],
       ),
       bottomNavigationBar: Container(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
@@ -457,7 +624,7 @@ class _RoadmapDetailScreenState extends State<RoadmapDetailScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Text(
-                        'Recommended Skill Path',
+                        'Career Learning Path',
                         style: TextStyle(
                           color: AppColors.roadmapText,
                           fontSize: 16,
@@ -465,7 +632,7 @@ class _RoadmapDetailScreenState extends State<RoadmapDetailScreen> {
                         ),
                       ),
                       Text(
-                        '8 Steps to Mastery',
+                        '${roadmap.skills.length} Guided Steps',
                         style: TextStyle(
                           color: AppColors.roadmapSecondaryAccent
                               .withValues(alpha: 0.8),
@@ -477,20 +644,71 @@ class _RoadmapDetailScreenState extends State<RoadmapDetailScreen> {
                   ),
                   const SizedBox(height: 12),
 
-                  // 8 Curated Roadmap Skills List
-                  ListView.separated(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: roadmap.skills.length,
-                    separatorBuilder: (context, index) =>
-                        _buildPathConnector(index),
-                    itemBuilder: (context, index) {
-                      final item = roadmap.skills[index];
-                      final existingSkill =
-                          _existingSkillsMap[item.name.trim().toLowerCase()];
-                      return _buildSkillItemCard(item, existingSkill);
-                    },
+                  // Stage Filter Chips
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: ['All', 'Beginner', 'Intermediate', 'Advanced']
+                          .map((stage) {
+                        final isSelected = _selectedStageFilter == stage;
+                        final count = stage == 'All'
+                            ? roadmap.skills.length
+                            : roadmap.skills
+                                .where((s) => s.stage == stage)
+                                .length;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: FilterChip(
+                            label: Text('$stage ($count)'),
+                            selected: isSelected,
+                            onSelected: (_) =>
+                                setState(() => _selectedStageFilter = stage),
+                            selectedColor: AppColors.roadmapPrimary
+                                .withValues(alpha: 0.35),
+                            backgroundColor: AppColors.roadmapCard,
+                            labelStyle: TextStyle(
+                              color: isSelected
+                                  ? AppColors.roadmapPrimary
+                                  : AppColors.roadmapSecondaryText,
+                              fontSize: 11.5,
+                              fontWeight: isSelected
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                            ),
+                            side: BorderSide(
+                              color: isSelected
+                                  ? AppColors.roadmapPrimary
+                                  : AppColors.border,
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
                   ),
+                  const SizedBox(height: 14),
+
+                  // Curated Roadmap Skills List (Filtered by Stage)
+                  Builder(builder: (context) {
+                    final displayedSkills = _selectedStageFilter == 'All'
+                        ? roadmap.skills
+                        : roadmap.skills
+                            .where((s) => s.stage == _selectedStageFilter)
+                            .toList();
+
+                    return ListView.separated(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: displayedSkills.length,
+                      separatorBuilder: (context, index) =>
+                          _buildPathConnector(index),
+                      itemBuilder: (context, index) {
+                        final item = displayedSkills[index];
+                        final existingSkill =
+                            _existingSkillsMap[item.name.trim().toLowerCase()];
+                        return _buildSkillItemCard(item, existingSkill);
+                      },
+                    );
+                  }),
                 ],
               ),
             ),
@@ -715,11 +933,25 @@ class _RoadmapDetailScreenState extends State<RoadmapDetailScreen> {
                               ),
                             ),
                             Text(
-                              item.proficiencyLevel,
+                              item.stage,
                               style: const TextStyle(
                                 color: AppColors.roadmapSecondaryAccent,
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            const Text(
+                              '  •  ',
+                              style: TextStyle(
+                                color: AppColors.border,
+                                fontSize: 11,
+                              ),
+                            ),
+                            Text(
+                              '⏱️ ${item.estimatedHours}h',
+                              style: const TextStyle(
+                                color: AppColors.roadmapSecondaryText,
+                                fontSize: 11,
                               ),
                             ),
                           ],
@@ -846,7 +1078,7 @@ class _RoadmapDetailScreenState extends State<RoadmapDetailScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                '${item.category} • ${item.proficiencyLevel}',
+                '${item.category} • ${item.stage} (${item.proficiencyLevel}) • ⏱️ ${item.estimatedHours}h',
                 style: const TextStyle(
                   color: AppColors.roadmapSecondaryAccent,
                   fontSize: 12.5,
@@ -862,7 +1094,73 @@ class _RoadmapDetailScreenState extends State<RoadmapDetailScreen> {
                   height: 1.45,
                 ),
               ),
-              const SizedBox(height: 16),
+              if (item.learningObjectives.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                const Text(
+                  '🎯 Learning Objectives',
+                  style: TextStyle(
+                    color: AppColors.roadmapText,
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                ...item.learningObjectives.map((obj) => Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.check_circle_outline_rounded,
+                              size: 14, color: AppColors.success),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              obj,
+                              style: const TextStyle(
+                                color: AppColors.roadmapSecondaryText,
+                                fontSize: 12,
+                                height: 1.35,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )),
+              ],
+              if (item.practicalExercises.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                const Text(
+                  '🛠️ Hands-on Exercises',
+                  style: TextStyle(
+                    color: AppColors.roadmapText,
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                ...item.practicalExercises.map((ex) => Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.code_rounded,
+                              size: 14, color: AppColors.roadmapSecondaryAccent),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              ex,
+                              style: const TextStyle(
+                                color: AppColors.roadmapSecondaryText,
+                                fontSize: 12,
+                                height: 1.35,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )),
+              ],
+              const SizedBox(height: 14),
               // Hands-on Mini Project Idea
               Container(
                 padding: const EdgeInsets.all(14),
@@ -891,7 +1189,9 @@ class _RoadmapDetailScreenState extends State<RoadmapDetailScreen> {
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            'Build a mini-application implementing ${item.name} to reinforce this concept for placement interview discussions.',
+                            item.capstoneProjects.isNotEmpty
+                                ? item.capstoneProjects.first
+                                : 'Build a mini-application implementing ${item.name} to reinforce this concept for placement interview discussions.',
                             style: const TextStyle(
                               color: AppColors.roadmapSecondaryText,
                               fontSize: 12,
@@ -955,15 +1255,7 @@ class _RoadmapDetailScreenState extends State<RoadmapDetailScreen> {
                       );
                       _loadExistingSkills();
                     } else {
-                      final newSkill = Skill(
-                        name: item.name,
-                        category: item.category,
-                        proficiencyLevel: item.proficiencyLevel,
-                        progressPercentage: 0.0,
-                        learningResourceUrl: item.learningResourceUrl,
-                        notes:
-                            'Imported from ${widget.roadmap.roleName} roadmap.',
-                      );
+                      final newSkill = item.toSkill();
                       await SkillsRepository().addSkill(newSkill);
                       _loadExistingSkills();
                       if (mounted) {

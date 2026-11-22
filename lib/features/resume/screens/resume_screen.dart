@@ -48,6 +48,7 @@ class _ResumeScreenState extends State<ResumeScreen> {
   final Set<int> _selectedProjectIds = {};
   final Set<int> _selectedCertIds = {};
 
+  ResumeTemplate _selectedTemplate = ResumeTemplate.modernLavender;
   bool _isLoading = true;
   bool _isGenerating = false;
 
@@ -163,7 +164,10 @@ class _ResumeScreenState extends State<ResumeScreen> {
         achievements: _achievements,
       );
 
-      final pdfBytes = await ResumeService.generateResumePdf(resumeData);
+      final pdfBytes = await ResumeService.generateResumePdf(
+        resumeData,
+        template: _selectedTemplate,
+      );
 
       if (mounted) {
         Navigator.of(context).push(
@@ -471,6 +475,42 @@ class _ResumeScreenState extends State<ResumeScreen> {
                   ),
                 ],
               ),
+            ),
+            const SizedBox(height: 16),
+
+            // ATS Resume Template Selector
+            const Text(
+              'Resume Format & Template',
+              style: TextStyle(
+                color: AppColors.primaryText,
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                _buildTemplateCard(
+                  template: ResumeTemplate.modernLavender,
+                  label: 'Modern Clean',
+                  icon: Icons.palette_outlined,
+                  description: 'Violet accent styling',
+                ),
+                const SizedBox(width: 8),
+                _buildTemplateCard(
+                  template: ResumeTemplate.classicAtsMonochrome,
+                  label: 'Classic ATS',
+                  icon: Icons.format_align_left_rounded,
+                  description: '100% Monochrome parser safe',
+                ),
+                const SizedBox(width: 8),
+                _buildTemplateCard(
+                  template: ResumeTemplate.compactOnePage,
+                  label: 'Compact 1-Page',
+                  icon: Icons.compress_rounded,
+                  description: 'Dense 1-page layout',
+                ),
+              ],
             ),
             const SizedBox(height: 16),
 
@@ -877,6 +917,78 @@ class _ResumeScreenState extends State<ResumeScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildTemplateCard({
+    required ResumeTemplate template,
+    required String label,
+    required IconData icon,
+    required String description,
+  }) {
+    final isSelected = _selectedTemplate == template;
+    return Expanded(
+      child: InkWell(
+        onTap: () => setState(() => _selectedTemplate = template),
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? AppColors.primaryPurple.withValues(alpha: 0.12)
+                : AppColors.secondaryCard,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: isSelected ? AppColors.primaryPurple : AppColors.border,
+              width: isSelected ? 1.5 : 1,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    icon,
+                    size: 16,
+                    color: isSelected
+                        ? AppColors.primaryPurple
+                        : AppColors.mutedText,
+                  ),
+                  const Spacer(),
+                  if (isSelected)
+                    const Icon(
+                      Icons.check_circle_rounded,
+                      size: 14,
+                      color: AppColors.primaryPurple,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                label,
+                style: TextStyle(
+                  color: isSelected
+                      ? AppColors.primaryPurple
+                      : AppColors.primaryText,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                description,
+                style: const TextStyle(
+                  color: AppColors.secondaryText,
+                  fontSize: 9.5,
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

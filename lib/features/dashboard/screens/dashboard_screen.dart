@@ -26,6 +26,9 @@ import '../widgets/bento_profile_header.dart';
 import '../widgets/daily_focus_checklist.dart';
 import 'weekly_plans_screen.dart';
 import '../widgets/placement_prep_modules_section.dart';
+import '../widgets/recent_certificates_list.dart';
+import '../widgets/interview_prep_progress_card.dart';
+import '../../placement/screens/interview_prep_screen.dart';
 
 import '../../skills/screens/add_edit_skill_dialog.dart';
 import '../../skills/screens/skill_detail_screen.dart';
@@ -92,6 +95,8 @@ class DashboardScreenState extends State<DashboardScreen> {
   MockInterview? _lastMockInterview;
   List<TaskModel> _upcomingDeadlines = [];
   List<Project> _recentProjects = [];
+  List<Certificate> _recentCertificates = [];
+  int _mockInterviewsCount = 0;
 
   bool _isLoading = true;
 
@@ -134,6 +139,7 @@ class DashboardScreenState extends State<DashboardScreen> {
     final taskCounts = await _tasksRepo.getTaskCounts();
     final upcomingDeadlines = await _tasksRepo.getUpcomingDeadlines(limit: 3);
     final recentProjects = await _projectsRepo.getRecentProjects(limit: 3);
+    final recentCertificates = await _certsRepo.getRecentCertificates(limit: 3);
 
     JobApplication? nextInterview;
     for (final app in applications) {
@@ -179,6 +185,7 @@ class DashboardScreenState extends State<DashboardScreen> {
         _completedTasksCount = taskCounts['completed'] ?? 0;
         _upcomingDeadlines = upcomingDeadlines;
         _recentProjects = recentProjects;
+        _recentCertificates = recentCertificates;
         _activeStreak = streak;
         _savedActiveDates = savedActiveDates;
         _upcomingInterview = nextInterview;
@@ -186,6 +193,7 @@ class DashboardScreenState extends State<DashboardScreen> {
         _githubProfile = githubProfile;
         _lastMockInterview =
             pastInterviews.isNotEmpty ? pastInterviews.first : null;
+        _mockInterviewsCount = pastInterviews.length;
         _isLoading = false;
       });
     }
@@ -421,6 +429,16 @@ class DashboardScreenState extends State<DashboardScreen> {
           MaterialPageRoute(builder: (ctx) => const CertificatesScreen()),
         )
         .then((_) => _loadDashboardData());
+  }
+
+  Future<void> _openAddCertificateDialog() async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => const AddEditCertificateDialog(),
+    );
+    if (result == true) {
+      _loadDashboardData();
+    }
   }
 
   void _openRoadmaps() {
@@ -1023,6 +1041,31 @@ class DashboardScreenState extends State<DashboardScreen> {
                   ),
                   const SizedBox(height: 20),
 
+                  // Interview Preparation Progress Card
+                  InterviewPrepProgressCard(
+                    lastInterview: _lastMockInterview,
+                    totalSessions: _mockInterviewsCount,
+                    onStartMockInterview: () {
+                      Navigator.of(context)
+                          .push(
+                            MaterialPageRoute(
+                              builder: (ctx) => const MockInterviewSetupScreen(),
+                            ),
+                          )
+                          .then((_) => _loadDashboardData());
+                    },
+                    onBrowseQuestions: () {
+                      Navigator.of(context)
+                          .push(
+                            MaterialPageRoute(
+                              builder: (ctx) => const InterviewPrepScreen(),
+                            ),
+                          )
+                          .then((_) => _loadDashboardData());
+                    },
+                  ),
+                  const SizedBox(height: 20),
+
                   // G. Recent Tasks & Upcoming Deadlines
                   SectionHeader(
                     title: 'Upcoming Deadlines',
@@ -1054,6 +1097,19 @@ class DashboardScreenState extends State<DashboardScreen> {
                           )
                           .then((_) => _loadDashboardData());
                     },
+                  ),
+                  const SizedBox(height: 20),
+
+                  // Recent Verified Certificates
+                  SectionHeader(
+                    title: 'Recent Certificates',
+                    actionText: 'View All',
+                    onAction: _openCertificatesScreen,
+                  ),
+                  RecentCertificatesList(
+                    certificates: _recentCertificates,
+                    onCertificateTap: (cert) => _openCertificatesScreen(),
+                    onAddTap: _openAddCertificateDialog,
                   ),
                 ],
               ),
