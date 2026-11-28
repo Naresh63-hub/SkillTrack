@@ -13,7 +13,7 @@ import '../../../repositories/tasks_repository.dart';
 import '../../notes_planner/widgets/add_edit_event_dialog.dart';
 import '../../skills/screens/skill_detail_screen.dart';
 import '../../tasks/screens/add_edit_task_dialog.dart';
-import '../../../core/notifications/notification_service.dart';
+import '../../../services/task_reminder_service.dart';
 
 class WeeklyPlansScreen extends StatefulWidget {
   final List<TaskModel>? initialTasks;
@@ -168,10 +168,17 @@ class _WeeklyPlansScreenState extends State<WeeklyPlansScreen> {
     final newStatus = !task.isCompleted;
     if (task.id != null) {
       if (newStatus) {
-        await NotificationService.instance.cancelTaskReminder(task.id!);
+        await TaskReminderService().cancelTaskReminders(task.id!);
       }
+      await _tasksRepo.toggleTaskComplete(task.id!, task.isCompleted);
+      if (!newStatus) {
+        final restored =
+            task.copyWith(isCompleted: false, status: 'In Progress');
+        await TaskReminderService().syncTaskReminders(restored, task.id!);
+      }
+    } else {
+      await _tasksRepo.toggleTaskComplete(task.id!, task.isCompleted);
     }
-    await _tasksRepo.toggleTaskComplete(task.id!, task.isCompleted);
     _loadData();
   }
 
@@ -187,19 +194,7 @@ class _WeeklyPlansScreenState extends State<WeeklyPlansScreen> {
     );
     if (result != null) {
       final id = await _tasksRepo.addTask(result);
-      if (result.reminderDateTime != null) {
-        try {
-          final due = DateTime.parse(result.dueDate);
-          await NotificationService.instance.scheduleTaskReminder(
-            id: id,
-            title: result.title,
-            description: result.description,
-            dueDateTime: due,
-            earlyMinutes: result.earlyReminderMinutes,
-            category: result.category,
-          );
-        } catch (_) {}
-      }
+      await TaskReminderService().syncTaskReminders(result, id);
       _loadData();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

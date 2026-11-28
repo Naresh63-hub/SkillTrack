@@ -4,6 +4,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/custom_card.dart';
 import '../../../models/task_model.dart';
 import '../../../repositories/tasks_repository.dart';
+import '../../../services/task_reminder_service.dart';
 import '../../tasks/screens/add_edit_task_dialog.dart';
 
 class InteractiveCalendarScreen extends StatefulWidget {
@@ -60,7 +61,8 @@ class _InteractiveCalendarScreenState extends State<InteractiveCalendarScreen> {
       builder: (ctx) => AddEditTaskDialog(initialDueDate: date),
     );
     if (newTask != null) {
-      await _tasksRepo.addTask(newTask);
+      final id = await _tasksRepo.addTask(newTask);
+      await TaskReminderService().syncTaskReminders(newTask, id);
       _loadTasks();
     }
   }
@@ -72,6 +74,9 @@ class _InteractiveCalendarScreenState extends State<InteractiveCalendarScreen> {
     );
     if (updated != null) {
       await _tasksRepo.updateTask(updated);
+      if (updated.id != null) {
+        await TaskReminderService().syncTaskReminders(updated, updated.id!);
+      }
       _loadTasks();
     }
   }

@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/constants/app_colors.dart';
-import '../../../core/notifications/notification_service.dart';
 import '../../../models/career_roadmap.dart';
 import '../../../models/skill.dart';
 import '../../../models/task_model.dart';
 import '../../../services/roadmap_service.dart';
+import '../../../services/task_reminder_service.dart';
 import '../../../repositories/skills_repository.dart';
 import '../../../repositories/tasks_repository.dart';
 import 'skill_detail_screen.dart';
@@ -483,6 +483,18 @@ class _RoadmapDetailScreenState extends State<RoadmapDetailScreen> {
       final topic = allTopics[i];
       final targetDate = startDate.add(Duration(days: i * daysPerTopic));
       final dateStr = DateFormat('yyyy-MM-dd').format(targetDate);
+      final sessionDt = DateTime(
+        targetDate.year,
+        targetDate.month,
+        targetDate.day,
+        reminderTime.hour,
+        reminderTime.minute,
+      );
+      final shouldRemind =
+          enableReminders && sessionDt.isAfter(DateTime.now());
+      final reminderAt = shouldRemind
+          ? sessionDt.subtract(const Duration(minutes: 15))
+          : null;
 
       final task = TaskModel(
         title: 'Learn: $topic',
@@ -494,31 +506,14 @@ class _RoadmapDetailScreenState extends State<RoadmapDetailScreen> {
         dueTime: timeStr,
         associatedRoadmap: widget.roadmap.title,
         status: 'Not Started',
-        earlyReminderMinutes: enableReminders ? 15 : null,
+        earlyReminderMinutes: shouldRemind ? 15 : null,
+        reminderDateTime: reminderAt?.toIso8601String(),
+        reminderOffsetsMinutes: shouldRemind ? const [15] : const [],
       );
 
       final taskId = await tasksRepo.addTask(task);
-      if (enableReminders && taskId > 0) {
-        final reminderDt = DateTime(
-          targetDate.year,
-          targetDate.month,
-          targetDate.day,
-          reminderTime.hour,
-          reminderTime.minute,
-        );
-        if (reminderDt.isAfter(DateTime.now())) {
-          try {
-            await NotificationService.instance.scheduleTaskReminder(
-              id: taskId,
-              title: 'Study Reminder: $topic',
-              description:
-                  'Time to practice $topic for your ${widget.roadmap.title} goal.',
-              dueDateTime: reminderDt,
-              earlyMinutes: 15,
-              category: 'Learning',
-            );
-          } catch (_) {}
-        }
+      if (taskId > 0 && shouldRemind) {
+        await TaskReminderService().syncTaskReminders(task, taskId);
       }
       count++;
     }

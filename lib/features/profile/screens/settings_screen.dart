@@ -7,6 +7,7 @@ import '../../../core/widgets/custom_card.dart';
 import '../../../core/widgets/confirm_dialog.dart';
 import '../../../core/database/database_helper.dart';
 import '../../../core/database/sample_data.dart';
+import '../../../core/notifications/notification_service.dart';
 import '../../../services/export_import_service.dart';
 import '../../../services/ai_service.dart';
 import '../../../services/supabase_auth_service.dart';
@@ -33,6 +34,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     _checkAiKey();
+    _loadNotificationPreference();
+  }
+
+  Future<void> _loadNotificationPreference() async {
+    final enabled = await NotificationService.instance.areNotificationsEnabled();
+    if (mounted) setState(() => _notificationsEnabled = enabled);
+  }
+
+  Future<void> _setNotificationsEnabled(bool enabled) async {
+    setState(() => _notificationsEnabled = enabled);
+    await NotificationService.instance.setNotificationsEnabled(enabled);
+    if (enabled) {
+      await NotificationService.instance.requestPermissions();
+    }
   }
 
   Future<void> _checkAiKey() async {
@@ -536,8 +551,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             color: AppColors.mutedText, fontSize: 11)),
                     value: _notificationsEnabled,
                     activeColor: AppColors.brightAccent,
-                    onChanged: (val) =>
-                        setState(() => _notificationsEnabled = val),
+                    onChanged: _setNotificationsEnabled,
                   ),
                   const Divider(),
                   ListTile(

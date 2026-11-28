@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
@@ -128,6 +129,27 @@ class NotificationService {
     return false;
   }
 
+  static const String _enabledPrefsKey = 'notifications_enabled';
+
+  Future<bool> areNotificationsEnabled() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(_enabledPrefsKey) ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  Future<void> setNotificationsEnabled(bool enabled) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_enabledPrefsKey, enabled);
+      if (!enabled) {
+        await _notificationsPlugin.cancelAll();
+      }
+    } catch (_) {}
+  }
+
   /// Show an immediate notification (e.g. for instant alert)
   Future<void> showTaskNotification({
     required int id,
@@ -135,6 +157,7 @@ class NotificationService {
     required String body,
   }) async {
     if (!_isInitialized) await init();
+    if (!await areNotificationsEnabled()) return;
 
     const androidDetails = AndroidNotificationDetails(
       'task_reminders_channel',
@@ -194,30 +217,56 @@ class NotificationService {
 
     final early = earlyMinutes ?? 0;
     final reminderTime = dueDateTime.subtract(Duration(minutes: early));
-    if (reminderTime.isBefore(DateTime.now())) {
-      debugPrint('Reminder time is in the past: $reminderTime');
-      return false; // Cannot schedule in the past
+    return scheduleTaskReminderAt(
+      id: id,
+      title: title,
+      description: description,
+      reminderDateTime: reminderTime,
+      minutesBefore: early,
+      category: category,
+    );
+  }
+
+  /// Schedules a task reminder at an exact timestamp.
+  Future<bool> scheduleTaskReminderAt({
+    required int id,
+    required String title,
+    String? description,
+    required DateTime reminderDateTime,
+    int? minutesBefore,
+    String? category,
+  }) async {
+    if (kIsWeb) return false;
+    if (!_isInitialized) await init();
+    if (!await areNotificationsEnabled()) return false;
+
+    if (reminderDateTime.isBefore(DateTime.now())) {
+      debugPrint('Reminder time is in the past: $reminderDateTime');
+      return false;
     }
+
+    final early = minutesBefore;
+    final earlyText = early == null
+        ? 'Reminder'
+        : early == 0
+            ? 'Due now!'
+            : early < 60
+                ? 'Starting in $early minutes'
+                : early == 60
+                    ? 'Starting in 1 hour'
+                    : early < 1440
+                        ? 'Starting in ${early ~/ 60} hours'
+                        : 'Starting tomorrow';
 
     final notifId = 100000 + (id % 100000);
     final isCall = category == 'Call / Meeting';
-    final earlyText = early == 0
-        ? 'Due now!'
-        : early < 60
-            ? 'Starting in $early minutes'
-            : early == 60
-                ? 'Starting in 1 hour'
-                : early < 1440
-                    ? 'Starting in ${early ~/ 60} hours'
-                    : 'Starting tomorrow';
-
     final notifTitle =
         isCall ? '📞 Call/Meeting: $title' : '⏰ Task Reminder: $title';
     final notifBody = description != null && description.isNotEmpty
         ? '$earlyText • $description'
         : earlyText;
 
-    final scheduledTz = tz.TZDateTime.from(reminderTime, tz.local);
+    final scheduledTz = tz.TZDateTime.from(reminderDateTime, tz.local);
     const androidDetails = AndroidNotificationDetails(
       'task_reminders_channel',
       'Task & Call Reminders',
@@ -296,6 +345,7 @@ class NotificationService {
   }) async {
     if (kIsWeb) return [];
     if (!_isInitialized) await init();
+    if (!await areNotificationsEnabled()) return [];
 
     final List<Map<String, dynamic>> scheduled = [];
     final now = DateTime.now();
@@ -434,6 +484,7 @@ class NotificationService {
   }) async {
     if (kIsWeb) return false;
     if (!_isInitialized) await init();
+    if (!await areNotificationsEnabled()) return false;
 
     final mins = reminderMinutesBefore ?? 0;
     final reminderTime = eventDateTime.subtract(Duration(minutes: mins));

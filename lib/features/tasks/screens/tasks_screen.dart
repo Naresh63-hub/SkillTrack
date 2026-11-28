@@ -10,7 +10,7 @@ import '../../../core/widgets/confirm_dialog.dart';
 import '../../../core/widgets/spring_checkbox.dart';
 import '../../../core/widgets/confetti_overlay.dart';
 import '../../../core/utils/date_formatter.dart';
-import '../../../core/notifications/notification_service.dart';
+import '../../../services/task_reminder_service.dart';
 import '../../../models/task_model.dart';
 import '../../../models/learning_goal.dart';
 import '../../../models/recurring_task.dart';
@@ -82,6 +82,7 @@ class TasksScreenState extends State<TasksScreen>
 
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
+    await TaskReminderService().processTriggeredReminders();
     final tasks = await _repository.getAllTasks(
       category: _selectedCategory,
       priority: _selectedPriority,
@@ -162,7 +163,7 @@ class TasksScreenState extends State<TasksScreen>
     final now = DateTime.now();
     DateTime currentDue;
     try {
-      currentDue = DateTime.parse(task.dueDate);
+      currentDue = task.dueDateTime ?? now;
     } catch (_) {
       currentDue = now;
     }
@@ -260,25 +261,28 @@ class TasksScreenState extends State<TasksScreen>
 
     final newDueTimeStr =
         '${newDue.hour.toString().padLeft(2, '0')}:${newDue.minute.toString().padLeft(2, '0')}';
+    final oldDue = task.dueDateTime;
+    final oldReminder = task.reminderDateTimeValue;
+    DateTime? shiftedReminder;
+    if (oldDue != null && oldReminder != null) {
+      shiftedReminder = newDue.add(oldReminder.difference(oldDue));
+    } else if (task.earlyReminderMinutes != null) {
+      shiftedReminder =
+          newDue.subtract(Duration(minutes: task.earlyReminderMinutes!));
+    }
+
     final updatedTask = task.copyWith(
       dueDate: newDue.toIso8601String(),
       dueTime: newDueTimeStr,
       status: 'In Progress',
       isCompleted: false,
+      reminderDateTime: shiftedReminder?.toIso8601String(),
+      clearReminderDateTime: shiftedReminder == null && task.reminderDateTime != null,
     );
 
     await _repository.updateTask(updatedTask);
-    if (task.id != null && task.reminderDateTime != null) {
-      try {
-        await NotificationService.instance.scheduleTaskReminder(
-          id: task.id!,
-          title: updatedTask.title,
-          description: updatedTask.description,
-          dueDateTime: newDue,
-          earlyMinutes: updatedTask.earlyReminderMinutes,
-          category: updatedTask.category,
-        );
-      } catch (_) {}
+    if (task.id != null) {
+      await TaskReminderService().syncTaskReminders(updatedTask, task.id!);
     }
 
     _loadData();
@@ -300,25 +304,42 @@ class TasksScreenState extends State<TasksScreen>
 
     if (newTask != null) {
       final id = await _repository.addTask(newTask);
-      if (newTask.reminderDateTime != null) {
-        try {
-          final due = DateTime.parse(newTask.dueDate);
-          await NotificationService.instance.scheduleTaskReminder(
-            id: id,
-            title: newTask.title,
-            description: newTask.description,
-            dueDateTime: due,
-            earlyMinutes: newTask.earlyReminderMinutes,
-            category: newTask.category,
-          );
-        } catch (_) {}
-      }
+      await TaskReminderService().syncTaskReminders(newTask, id);
       _loadData();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Task added successfully')),
         );
       }
+    }
+  }
+
+  Future<void> _addRecurringRule() async {
+    final res = await showDialog<TaskModel>(
+      context: context,
+      builder: (_) =>
+          const AddEditTaskDialog(initialRepeatFrequency: 'Daily'),
+    );
+    if (res == null) return;
+
+    final frequency =
+        res.repeatFrequency == 'None' ? 'Daily' : res.repeatFrequency;
+    final rt = RecurringTask(
+      title: res.title,
+      description: res.description,
+      category: res.category,
+      priority: res.priority,
+      frequency: frequency,
+      startDate: DateFormat('yyyy-MM-dd').format(DateTime.now()),
+      dueTime: res.dueTime,
+      tags: res.tags,
+    );
+    await _recurringRepo.addRecurringTask(rt);
+    _loadData();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Recurring rule added')),
+      );
     }
   }
 
@@ -331,21 +352,7 @@ class TasksScreenState extends State<TasksScreen>
     if (updated != null) {
       await _repository.updateTask(updated);
       if (updated.id != null) {
-        if (updated.reminderDateTime != null && !updated.isCompleted) {
-          try {
-            final due = DateTime.parse(updated.dueDate);
-            await NotificationService.instance.scheduleTaskReminder(
-              id: updated.id!,
-              title: updated.title,
-              description: updated.description,
-              dueDateTime: due,
-              earlyMinutes: updated.earlyReminderMinutes,
-              category: updated.category,
-            );
-          } catch (_) {}
-        } else {
-          await NotificationService.instance.cancelTaskReminder(updated.id!);
-        }
+        await TaskReminderService().syncTaskReminders(updated, updated.id!);
       }
       _loadData();
       if (mounted) {
@@ -376,7 +383,7 @@ class TasksScreenState extends State<TasksScreen>
 
     if (confirmed) {
       if (task.id != null) {
-        await NotificationService.instance.cancelTaskReminder(task.id!);
+        await TaskReminderService().cancelTaskReminders(task.id!);
         await _repository.deleteTask(task.id!);
       }
       _loadData();
@@ -393,21 +400,14 @@ class TasksScreenState extends State<TasksScreen>
     final newStatus = !task.isCompleted;
     if (task.id != null) {
       if (newStatus) {
-        await NotificationService.instance.cancelTaskReminder(task.id!);
-      } else if (task.reminderDateTime != null) {
-        try {
-          final due = DateTime.parse(task.dueDate);
-          await NotificationService.instance.scheduleTaskReminder(
-            id: task.id!,
-            title: task.title,
-            description: task.description,
-            dueDateTime: due,
-            earlyMinutes: task.earlyReminderMinutes,
-            category: task.category,
-          );
-        } catch (_) {}
+        await TaskReminderService().cancelTaskReminders(task.id!);
       }
       await _repository.toggleTaskComplete(task.id!, task.isCompleted);
+      if (!newStatus) {
+        final restored =
+            task.copyWith(isCompleted: false, status: 'In Progress');
+        await TaskReminderService().syncTaskReminders(restored, task.id!);
+      }
     }
     _loadData();
 
@@ -458,6 +458,10 @@ class TasksScreenState extends State<TasksScreen>
   Future<void> _bulkComplete() async {
     if (_selectedTaskIds.isEmpty) return;
     HapticFeedback.mediumImpact();
+    final reminderService = TaskReminderService();
+    for (final id in _selectedTaskIds) {
+      await reminderService.cancelTaskReminders(id);
+    }
     await _repository.bulkCompleteTasks(_selectedTaskIds.toList());
     _loadData();
     if (mounted) {
@@ -483,6 +487,10 @@ class TasksScreenState extends State<TasksScreen>
     );
 
     if (confirmed) {
+      final reminderService = TaskReminderService();
+      for (final id in _selectedTaskIds) {
+        await reminderService.cancelTaskReminders(id);
+      }
       await _repository.bulkDeleteTasks(_selectedTaskIds.toList());
       _loadData();
       if (mounted) {
@@ -702,9 +710,12 @@ class TasksScreenState extends State<TasksScreen>
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: AppColors.primaryPurple,
         foregroundColor: Colors.white,
-        onPressed: _addTask,
-        icon: const Icon(Icons.add),
-        label: const Text('Add Task', style: TextStyle(fontWeight: FontWeight.bold)),
+        onPressed: _tabController.index == 6 ? _addRecurringRule : _addTask,
+        icon: Icon(_tabController.index == 6 ? Icons.repeat : Icons.add),
+        label: Text(
+          _tabController.index == 6 ? 'Add Rule' : 'Add Task',
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
       ),
       body: _isLoading
           ? const Center(
@@ -1467,16 +1478,7 @@ class TasksScreenState extends State<TasksScreen>
         description:
             'Set up daily coding habits, weekly subject reviews, or recurring placement milestones.',
         actionLabel: 'Add Recurring Rule',
-        onAction: () async {
-          final res = await showDialog<TaskModel>(
-            context: context,
-            builder: (_) =>
-                const AddEditTaskDialog(initialRepeatFrequency: 'Daily'),
-          );
-          if (res != null) {
-            _loadData();
-          }
-        },
+        onAction: _addRecurringRule,
       );
     }
 
@@ -1591,17 +1593,7 @@ class TasksScreenState extends State<TasksScreen>
                 await _recurringRepo.deleteRecurringTask(rt.id!);
                 _loadData();
               } else if (val == 'run_now') {
-                final now = DateTime.now();
-                final todayStr = DateFormat('yyyy-MM-dd').format(now);
-                final task = TaskModel(
-                  title: rt.title,
-                  description: rt.description,
-                  category: rt.category,
-                  priority: rt.priority,
-                  dueDate: todayStr,
-                  dueTime: rt.dueTime ?? '18:00',
-                  status: 'Not Started',
-                );
+                final task = _recurringRepo.buildTaskForDate(rt, DateTime.now());
                 await _repository.addTask(task);
                 _loadData();
                 if (mounted) {

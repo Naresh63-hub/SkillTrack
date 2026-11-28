@@ -44,5 +44,58 @@ void main() {
       expect(upcomingTask.isToday, isFalse);
       expect(upcomingTask.isOverdue, isFalse);
     });
+
+    test('dueDateTime combines date-only dueDate with dueTime', () {
+      final task = TaskModel(
+        title: 'Reminder timing',
+        category: 'College',
+        dueDate: '2026-11-28',
+        dueTime: '18:30',
+      );
+
+      expect(task.dueDateTime, DateTime(2026, 11, 28, 18, 30));
+    });
+
+    test('dueDateTime parses 12-hour dueTime', () {
+      final task = TaskModel(
+        title: 'Reminder timing pm',
+        category: 'College',
+        dueDate: '2026-11-28',
+        dueTime: '6:30 PM',
+      );
+
+      expect(task.dueDateTime, DateTime(2026, 11, 28, 18, 30));
+    });
+
+    test('reminderDateTimeValue prefers explicit reminder timestamp', () {
+      final task = TaskModel(
+        title: 'Explicit reminder',
+        category: 'College',
+        dueDate: DateTime(2026, 11, 28, 18, 0).toIso8601String(),
+        earlyReminderMinutes: 15,
+        reminderDateTime:
+            DateTime(2026, 11, 28, 16, 45).toIso8601String(),
+      );
+
+      expect(
+        task.reminderDateTimeValue,
+        DateTime(2026, 11, 28, 16, 45),
+      );
+    });
+
+    test('reminderDateTimeValue falls back to due minus early minutes', () {
+      final task = TaskModel(
+        title: 'Fallback reminder',
+        category: 'College',
+        dueDate: '2026-11-28',
+        dueTime: '18:00',
+        earlyReminderMinutes: 30,
+      );
+
+      expect(
+        task.reminderDateTimeValue,
+        DateTime(2026, 11, 28, 17, 30),
+      );
+    });
   });
 }

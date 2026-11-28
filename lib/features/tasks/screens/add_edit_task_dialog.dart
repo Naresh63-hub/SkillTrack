@@ -9,6 +9,7 @@ import '../../../models/skill.dart';
 import '../../../models/project.dart';
 import '../../../repositories/skills_repository.dart';
 import '../../../repositories/projects_repository.dart';
+import '../../../repositories/tasks_repository.dart';
 import '../../../services/draft_service.dart';
 
 class AddEditTaskDialog extends StatefulWidget {
@@ -123,6 +124,7 @@ class _AddEditTaskDialogState extends State<AddEditTaskDialog>
     }
 
     _loadSkillsAndProjects();
+    _loadExistingReminders();
 
     if (widget.task == null) {
       _restoreDraft();
@@ -156,6 +158,53 @@ class _AddEditTaskDialogState extends State<AddEditTaskDialog>
         setState(() {
           _availableSkills = skills;
           _availableProjects = projects;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _loadExistingReminders() async {
+    final task = widget.task;
+    if (task?.id == null) return;
+    try {
+      final rows = await TasksRepository().getTaskReminders(task!.id!);
+      if (!mounted) return;
+
+      final offsets = <int>{};
+      DateTime? customDt;
+      for (final row in rows) {
+        final repeat = row['repeat_interval'] as String? ?? 'None';
+        if (repeat == 'Custom') {
+          customDt =
+              DateTime.tryParse(row['reminder_date_time'] as String? ?? '');
+        } else {
+          final mins = row['minutes_before'] as int?;
+          if (mins != null) offsets.add(mins);
+        }
+      }
+      if (task.earlyReminderMinutes != null) {
+        offsets.add(task.earlyReminderMinutes!);
+      }
+
+      if (offsets.isNotEmpty ||
+          customDt != null ||
+          (task.reminderDateTime != null &&
+              task.reminderDateTime!.isNotEmpty)) {
+        setState(() {
+          _setReminder = true;
+          _selectedReminderOffsets
+            ..clear()
+            ..addAll(offsets);
+          if (_selectedReminderOffsets.isEmpty) {
+            _selectedReminderOffsets.add(15);
+          }
+          if (customDt != null) {
+            _customReminderDate = customDt;
+            _customReminderTime = TimeOfDay(
+              hour: customDt.hour,
+              minute: customDt.minute,
+            );
+          }
         });
       }
     } catch (_) {}
@@ -933,13 +982,21 @@ class _AddEditTaskDialogState extends State<AddEditTaskDialog>
     final dueTimeStr = _dueTime.format(context);
     final duration = int.tryParse(_durationController.text.trim()) ?? 30;
 
-    int? primaryEarlyMin;
-    if (_setReminder && _selectedReminderOffsets.isNotEmpty) {
-      primaryEarlyMin = _selectedReminderOffsets.first;
-    }
+    final reminderOffsets = _setReminder
+        ? (_selectedReminderOffsets.toList()..sort())
+        : <int>[];
+    final customReminder = _setReminder && _customReminderDate != null
+        ? _getCustomReminderFull()
+        : null;
+    final primaryEarlyMin =
+        reminderOffsets.isNotEmpty ? reminderOffsets.first : null;
 
-    final reminderDate = _setReminder && primaryEarlyMin != null
-        ? fullDueDate.subtract(Duration(minutes: primaryEarlyMin)).toIso8601String()
+    final reminderDate = _setReminder
+        ? (primaryEarlyMin != null
+            ? fullDueDate
+                .subtract(Duration(minutes: primaryEarlyMin))
+                .toIso8601String()
+            : customReminder?.toIso8601String())
         : null;
 
     final isComp = _status == 'Completed';
@@ -969,6 +1026,8 @@ class _AddEditTaskDialogState extends State<AddEditTaskDialog>
       relatedSkillId: _relatedSkillId,
       relatedProjectId: _relatedProjectId,
       associatedRoadmap: _associatedRoadmap,
+      reminderOffsetsMinutes: reminderOffsets,
+      customReminderDateTime: customReminder,
       creationDate: widget.task?.creationDate,
     );
 

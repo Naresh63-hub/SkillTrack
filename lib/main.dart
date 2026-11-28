@@ -12,6 +12,7 @@ import 'models/student_profile.dart';
 import 'repositories/profile_repository.dart';
 import 'repositories/recurring_task_repository.dart';
 import 'services/supabase_auth_service.dart';
+import 'services/task_reminder_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -49,6 +50,9 @@ void main() async {
       RecurringTaskRepository()
           .generatePendingTasks()
           .catchError((_) => 0),
+      TaskReminderService()
+          .processTriggeredReminders()
+          .catchError((_) {}),
     ]);
 
     final prefs = results[2] as SharedPreferences;

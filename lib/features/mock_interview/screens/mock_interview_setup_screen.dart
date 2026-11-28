@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/custom_card.dart';
-import '../../../core/notifications/notification_service.dart';
 import '../../../models/mock_interview.dart';
 import '../../../models/task_model.dart';
 import '../../../repositories/mock_interview_repository.dart';
 import '../../../repositories/profile_repository.dart';
 import '../../../repositories/tasks_repository.dart';
 import '../../../services/mock_interview_service.dart';
+import '../../../services/task_reminder_service.dart';
 import 'mock_interview_session_screen.dart';
 import 'mock_interview_report_screen.dart';
 
@@ -113,6 +113,17 @@ class _MockInterviewSetupScreenState extends State<MockInterviewSetupScreen> {
     final dateStr = DateFormat('yyyy-MM-dd').format(pickedDate);
     final timeStr =
         '${pickedTime.hour.toString().padLeft(2, '0')}:${pickedTime.minute.toString().padLeft(2, '0')}';
+    final scheduledDt = DateTime(
+      pickedDate.year,
+      pickedDate.month,
+      pickedDate.day,
+      pickedTime.hour,
+      pickedTime.minute,
+    );
+    final shouldRemind = scheduledDt.isAfter(DateTime.now());
+    final reminderAt = shouldRemind
+        ? scheduledDt.subtract(const Duration(minutes: 15))
+        : null;
 
     final task = TaskModel(
       title: 'Mock Interview: $_selectedRole ($_selectedMode)',
@@ -123,31 +134,14 @@ class _MockInterviewSetupScreenState extends State<MockInterviewSetupScreen> {
       dueDate: dateStr,
       dueTime: timeStr,
       status: 'Not Started',
-      earlyReminderMinutes: 15,
+      earlyReminderMinutes: shouldRemind ? 15 : null,
+      reminderDateTime: reminderAt?.toIso8601String(),
+      reminderOffsetsMinutes: shouldRemind ? const [15] : const [],
     );
 
     final taskId = await TasksRepository().addTask(task);
-    if (taskId > 0) {
-      final scheduledDt = DateTime(
-        pickedDate.year,
-        pickedDate.month,
-        pickedDate.day,
-        pickedTime.hour,
-        pickedTime.minute,
-      );
-      if (scheduledDt.isAfter(DateTime.now())) {
-        try {
-          await NotificationService.instance.scheduleTaskReminder(
-            id: taskId,
-            title: 'Mock Interview Starting Soon: $_selectedRole',
-            description:
-                'Get ready for your $_selectedMode mock interview session!',
-            dueDateTime: scheduledDt,
-            earlyMinutes: 15,
-            category: 'Placement Preparation',
-          );
-        } catch (_) {}
-      }
+    if (taskId > 0 && shouldRemind) {
+      await TaskReminderService().syncTaskReminders(task, taskId);
     }
 
     if (mounted) {

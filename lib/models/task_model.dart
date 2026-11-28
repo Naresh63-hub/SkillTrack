@@ -20,6 +20,8 @@ class TaskModel {
   final int? relatedSkillId;
   final int? relatedProjectId;
   final String? associatedRoadmap;
+  final List<int> reminderOffsetsMinutes;
+  final DateTime? customReminderDateTime;
 
   TaskModel({
     this.id,
@@ -43,6 +45,8 @@ class TaskModel {
     this.relatedSkillId,
     this.relatedProjectId,
     this.associatedRoadmap,
+    this.reminderOffsetsMinutes = const [],
+    this.customReminderDateTime,
   })  : creationDate = creationDate ?? DateTime.now().toIso8601String(),
         status = status ?? (isCompleted ? 'Completed' : 'Not Started'),
         _isCompleted = isCompleted || (status == 'Completed'),
@@ -98,6 +102,52 @@ class TaskModel {
     if (mins < 1440) return '${mins ~/ 60} hours early';
     if (mins == 1440) return '1 day early';
     return '${mins ~/ 1440} days early';
+  }
+
+  static (int, int)? parseTimeParts(String? value) {
+    if (value == null) return null;
+    var v = value.trim();
+    if (v.isEmpty) return null;
+
+    var meridiem = '';
+    final upper = v.toUpperCase();
+    if (upper.endsWith('AM') || upper.endsWith('PM')) {
+      meridiem = upper.endsWith('AM') ? 'AM' : 'PM';
+      v = v.substring(0, v.length - 2).trim();
+    }
+
+    final parts = v.split(':');
+    if (parts.length < 2) return null;
+    final hour = int.tryParse(parts[0].trim());
+    final minute = int.tryParse(parts[1].trim().split(' ').first);
+    if (hour == null || minute == null) return null;
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+
+    var h = hour;
+    if (meridiem == 'PM' && h < 12) h += 12;
+    if (meridiem == 'AM' && h == 12) h = 0;
+    if (h > 23) return null;
+    return (h, minute);
+  }
+
+  /// Combines [dueDate] with [dueTime] so date-only deadlines still resolve
+  /// to the intended time of day instead of midnight.
+  DateTime? get dueDateTime {
+    final base = DateTime.tryParse(dueDate);
+    if (base == null) return null;
+    final parts = parseTimeParts(dueTime);
+    if (parts == null) return base;
+    return DateTime(base.year, base.month, base.day, parts.$1, parts.$2);
+  }
+
+  /// Resolves the actual reminder timestamp. Prefers the persisted reminder
+  /// timestamp, then falls back to [dueDateTime] minus [earlyReminderMinutes].
+  DateTime? get reminderDateTimeValue {
+    final explicit = DateTime.tryParse(reminderDateTime ?? '');
+    if (explicit != null) return explicit;
+    final due = dueDateTime;
+    if (due == null) return null;
+    return due.subtract(Duration(minutes: earlyReminderMinutes ?? 0));
   }
 
   Map<String, dynamic> toMap() {
@@ -184,6 +234,11 @@ class TaskModel {
     int? relatedSkillId,
     int? relatedProjectId,
     String? associatedRoadmap,
+    List<int>? reminderOffsetsMinutes,
+    DateTime? customReminderDateTime,
+    bool clearReminderDateTime = false,
+    bool clearEarlyReminderMinutes = false,
+    bool clearCustomReminderDateTime = false,
   }) {
     final newCompleted = isCompleted ?? (status != null ? status == 'Completed' : this.isCompleted);
     final newStatus = status ?? (isCompleted != null ? (isCompleted ? 'Completed' : 'In Progress') : this.status);
@@ -206,11 +261,20 @@ class TaskModel {
       tags: tags ?? this.tags,
       isCompleted: newCompleted,
       completedAt: completedAt ?? this.completedAt,
-      reminderDateTime: reminderDateTime ?? this.reminderDateTime,
-      earlyReminderMinutes: earlyReminderMinutes ?? this.earlyReminderMinutes,
+      reminderDateTime: clearReminderDateTime
+          ? null
+          : (reminderDateTime ?? this.reminderDateTime),
+      earlyReminderMinutes: clearEarlyReminderMinutes
+          ? null
+          : (earlyReminderMinutes ?? this.earlyReminderMinutes),
       relatedSkillId: relatedSkillId ?? this.relatedSkillId,
       relatedProjectId: relatedProjectId ?? this.relatedProjectId,
       associatedRoadmap: associatedRoadmap ?? this.associatedRoadmap,
+      reminderOffsetsMinutes:
+          reminderOffsetsMinutes ?? this.reminderOffsetsMinutes,
+      customReminderDateTime: clearCustomReminderDateTime
+          ? null
+          : (customReminderDateTime ?? this.customReminderDateTime),
     );
   }
 }

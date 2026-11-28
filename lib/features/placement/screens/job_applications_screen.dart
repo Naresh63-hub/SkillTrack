@@ -11,7 +11,7 @@ import '../../../models/job_application.dart';
 import '../../../models/task_model.dart';
 import '../../../repositories/placement_repository.dart';
 import '../../../repositories/tasks_repository.dart';
-import '../../../core/notifications/notification_service.dart';
+import '../../../services/task_reminder_service.dart';
 import 'add_edit_application_dialog.dart';
 
 class JobApplicationsScreen extends StatefulWidget {
@@ -85,6 +85,15 @@ class _JobApplicationsScreenState extends State<JobApplicationsScreen> {
     if (app.applicationDeadline != null &&
         app.applicationDeadline!.trim().isNotEmpty) {
       final deadlineStr = app.applicationDeadline!.split('T').first;
+      final dt = DateTime.tryParse(deadlineStr);
+      final deadlineDt = dt == null
+          ? null
+          : DateTime(dt.year, dt.month, dt.day, 17, 0);
+      final shouldRemind =
+          deadlineDt != null && deadlineDt.isAfter(DateTime.now());
+      final reminderAt = shouldRemind
+          ? deadlineDt.subtract(const Duration(minutes: 60))
+          : null;
       final task = TaskModel(
         title: 'Application Deadline: ${app.companyName} (${app.role})',
         description:
@@ -94,26 +103,28 @@ class _JobApplicationsScreenState extends State<JobApplicationsScreen> {
         dueDate: deadlineStr,
         dueTime: '17:00',
         status: 'Not Started',
+        earlyReminderMinutes: shouldRemind ? 60 : null,
+        reminderDateTime: reminderAt?.toIso8601String(),
+        reminderOffsetsMinutes: shouldRemind ? const [60] : const [],
       );
       final id = await tasksRepo.addTask(task);
-      final dt = DateTime.tryParse(deadlineStr);
-      if (dt != null && dt.isAfter(DateTime.now()) && id > 0) {
-        try {
-          await NotificationService.instance.scheduleTaskReminder(
-            id: id,
-            title: 'Deadline Approaching: ${app.companyName}',
-            description: 'Application for ${app.role} is due today!',
-            dueDateTime: DateTime(dt.year, dt.month, dt.day, 17, 0),
-            earlyMinutes: 60,
-            category: 'Placement Preparation',
-          );
-        } catch (_) {}
+      if (id > 0 && shouldRemind) {
+        await TaskReminderService().syncTaskReminders(task, id);
       }
     }
 
     // 2. Interview sync
     if (app.interviewDate != null && app.interviewDate!.trim().isNotEmpty) {
       final interviewStr = app.interviewDate!.split('T').first;
+      final dt = DateTime.tryParse(interviewStr);
+      final interviewDt = dt == null
+          ? null
+          : DateTime(dt.year, dt.month, dt.day, 10, 0);
+      final shouldRemind =
+          interviewDt != null && interviewDt.isAfter(DateTime.now());
+      final reminderAt = shouldRemind
+          ? interviewDt.subtract(const Duration(minutes: 60))
+          : null;
       final task = TaskModel(
         title: 'Interview: ${app.companyName} (${app.role})',
         description:
@@ -123,21 +134,13 @@ class _JobApplicationsScreenState extends State<JobApplicationsScreen> {
         dueDate: interviewStr,
         dueTime: '10:00',
         status: 'Not Started',
+        earlyReminderMinutes: shouldRemind ? 60 : null,
+        reminderDateTime: reminderAt?.toIso8601String(),
+        reminderOffsetsMinutes: shouldRemind ? const [60] : const [],
       );
       final id = await tasksRepo.addTask(task);
-      final dt = DateTime.tryParse(interviewStr);
-      if (dt != null && dt.isAfter(DateTime.now()) && id > 0) {
-        try {
-          await NotificationService.instance.scheduleTaskReminder(
-            id: id,
-            title: 'Placement Interview: ${app.companyName}',
-            description:
-                'Your interview for ${app.role} is scheduled for today!',
-            dueDateTime: DateTime(dt.year, dt.month, dt.day, 10, 0),
-            earlyMinutes: 60,
-            category: 'Placement Preparation',
-          );
-        } catch (_) {}
+      if (id > 0 && shouldRemind) {
+        await TaskReminderService().syncTaskReminders(task, id);
       }
     }
   }

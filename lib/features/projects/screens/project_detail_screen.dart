@@ -8,6 +8,7 @@ import '../../../models/project.dart';
 import '../../../models/task_model.dart';
 import '../../../repositories/projects_repository.dart';
 import '../../../repositories/tasks_repository.dart';
+import '../../../services/task_reminder_service.dart';
 import '../../tasks/screens/add_edit_task_dialog.dart';
 import 'add_edit_project_screen.dart';
 
@@ -61,7 +62,8 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
       ),
     );
     if (result != null) {
-      await _tasksRepo.addTask(result);
+      final id = await _tasksRepo.addTask(result);
+      await TaskReminderService().syncTaskReminders(result, id);
       _loadProjectTasks();
     }
   }
@@ -565,8 +567,20 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                               activeColor: AppColors.primaryPurple,
                               onChanged: (val) async {
                                 if (task.id != null) {
+                                  final newStatus = !task.isCompleted;
+                                  if (newStatus) {
+                                    await TaskReminderService()
+                                        .cancelTaskReminders(task.id!);
+                                  }
                                   await _tasksRepo.toggleTaskComplete(
                                       task.id!, task.isCompleted);
+                                  if (!newStatus) {
+                                    final restored = task.copyWith(
+                                        isCompleted: false,
+                                        status: 'In Progress');
+                                    await TaskReminderService()
+                                        .syncTaskReminders(restored, task.id!);
+                                  }
                                   _loadProjectTasks();
                                 }
                               },

@@ -55,6 +55,25 @@ class RecurringTaskRepository {
     );
   }
 
+  TaskModel buildTaskForDate(RecurringTask rt, DateTime date) {
+    final parts = TaskModel.parseTimeParts(rt.dueTime);
+    final hour = parts?.$1 ?? 18;
+    final minute = parts?.$2 ?? 0;
+    final due = DateTime(date.year, date.month, date.day, hour, minute);
+    return TaskModel(
+      title: rt.title,
+      description: rt.description,
+      category: rt.category,
+      priority: rt.priority,
+      dueDate: due.toIso8601String(),
+      dueTime:
+          '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}',
+      repeatFrequency: rt.frequency,
+      status: 'Not Started',
+      tags: rt.tags,
+    );
+  }
+
   /// Automatically generates tasks from active recurring definitions without duplicates
   Future<int> generatePendingTasks() async {
     final db = await _dbHelper.database;
@@ -100,17 +119,7 @@ class RecurringTaskRepository {
         final count = Sqflite.firstIntValue(existing) ?? 0;
 
         if (count == 0) {
-          final newTask = TaskModel(
-            title: rt.title,
-            description: rt.description,
-            category: rt.category,
-            priority: rt.priority,
-            dueDate: '$todayStr 23:59:59',
-            dueTime: rt.dueTime,
-            repeatFrequency: rt.frequency,
-            status: 'Not Started',
-            tags: rt.tags,
-          );
+          final newTask = buildTaskForDate(rt, now);
           await _tasksRepo.addTask(newTask);
           generatedCount++;
         }

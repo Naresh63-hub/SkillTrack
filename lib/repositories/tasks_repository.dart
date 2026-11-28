@@ -168,6 +168,10 @@ class TasksRepository {
       status: 'Not Started',
       completedAt: null,
       creationDate: DateTime.now().toIso8601String(),
+      clearReminderDateTime: true,
+      clearEarlyReminderMinutes: true,
+      clearCustomReminderDateTime: true,
+      reminderOffsetsMinutes: const [],
     );
     return await addTask(copy);
   }
@@ -298,6 +302,39 @@ class TasksRepository {
     return await db.query(
       'task_reminders',
       where: 'is_triggered = 0',
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getDueTaskReminders() async {
+    final db = await _dbHelper.database;
+    return await db.rawQuery(
+      '''
+      SELECT tr.id AS reminder_id,
+             tr.task_id,
+             tr.notification_id,
+             tr.reminder_date_time,
+             tr.minutes_before,
+             t.title,
+             t.description,
+             t.category
+      FROM task_reminders tr
+      JOIN tasks t ON t.id = tr.task_id
+      WHERE tr.is_triggered = 0
+        AND tr.reminder_date_time <= ?
+        AND t.is_completed = 0
+      ORDER BY tr.reminder_date_time ASC
+      ''',
+      [DateTime.now().toIso8601String()],
+    );
+  }
+
+  Future<int> markTaskReminderTriggered(int reminderId) async {
+    final db = await _dbHelper.database;
+    return await db.update(
+      'task_reminders',
+      {'is_triggered': 1},
+      where: 'id = ?',
+      whereArgs: [reminderId],
     );
   }
 
