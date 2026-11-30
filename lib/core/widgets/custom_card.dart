@@ -15,12 +15,12 @@ class CustomCard extends StatelessWidget {
   const CustomCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(18),
+    this.padding = const EdgeInsets.all(16),
     this.margin = const EdgeInsets.symmetric(vertical: 6),
     this.onTap,
     this.backgroundColor,
     this.border,
-    this.borderRadius = 20,
+    this.borderRadius = 18,
     this.gradient,
     this.boxShadow,
   });
@@ -39,9 +39,9 @@ class CustomCard extends StatelessWidget {
         boxShadow: boxShadow ??
             [
               BoxShadow(
-                color: const Color(0xFF7C3AED).withValues(alpha: 0.08),
-                blurRadius: 14,
-                offset: const Offset(0, 4),
+                color: const Color(0xFF7C3AED).withValues(alpha: 0.04),
+                blurRadius: 10,
+                offset: const Offset(0, 2),
               ),
             ],
       ),

@@ -36,6 +36,10 @@ class DateFormatter {
   }
 
   static String relativeDueString(String? isoString) {
+    return formatSmartDue(isoString);
+  }
+
+  static String formatSmartDue(String? isoString) {
     if (isoString == null || isoString.isEmpty) return 'No due date';
     try {
       final dt = DateTime.parse(isoString);
@@ -43,17 +47,28 @@ class DateFormatter {
       final today = DateTime(now.year, now.month, now.day);
       final dueDate = DateTime(dt.year, dt.month, dt.day);
       final diff = dueDate.difference(today).inDays;
+      final hasTime = dt.hour != 0 || dt.minute != 0;
+      final timeStr = hasTime ? ' ${_timeFormat.format(dt)}' : '';
 
       if (diff < 0) {
-        return 'Overdue by ${diff.abs()} ${diff.abs() == 1 ? 'day' : 'days'}';
+        if (diff == -1) {
+          return 'Overdue (Yesterday$timeStr)';
+        }
+        return 'Overdue (${diff.abs()}d ago)';
       } else if (diff == 0) {
-        return 'Due today';
+        final hoursDiff = dt.difference(now).inHours;
+        final minutesDiff = dt.difference(now).inMinutes;
+        if (hasTime && minutesDiff > 0 && minutesDiff <= 180) {
+          if (minutesDiff < 60) return 'In ${minutesDiff}m';
+          return 'In ${hoursDiff}h$timeStr';
+        }
+        return 'Today$timeStr';
       } else if (diff == 1) {
-        return 'Due tomorrow';
+        return 'Tomorrow$timeStr';
       } else if (diff <= 7) {
-        return 'Due in $diff days';
+        return 'In $diff days$timeStr';
       } else {
-        return 'Due on ${_displayFormat.format(dt)}';
+        return '${_displayFormat.format(dt)}$timeStr';
       }
     } catch (_) {
       return isoString;

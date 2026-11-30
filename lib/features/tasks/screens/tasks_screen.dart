@@ -50,6 +50,7 @@ class TasksScreenState extends State<TasksScreen>
   String _selectedPriority = 'All';
   final String _selectedStatus = 'All';
   String _sortBy = 'due_date_asc';
+  String _quickFilter = 'All'; // 'All', 'Overdue', 'Important'
 
   // Bulk Selection Mode
   bool _isSelectionMode = false;
@@ -59,7 +60,7 @@ class TasksScreenState extends State<TasksScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 7, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
     _tabController.addListener(() {
       if (!_tabController.indexIsChanging) {
         setState(() {});
@@ -106,24 +107,27 @@ class TasksScreenState extends State<TasksScreen>
   }
 
   List<TaskModel> _getFilteredTasksForTab(int tabIndex) {
+    List<TaskModel> baseList;
     switch (tabIndex) {
-      case 0: // My Day
-        return _allTasks.where((t) => t.isToday && !t.isCompleted).toList();
-      case 1: // All Tasks
-        return _allTasks;
-      case 2: // Upcoming
-        return _allTasks.where((t) => t.isUpcoming).toList();
-      case 3: // Overdue
-        return _allTasks.where((t) => t.isOverdue).toList();
-      case 4: // Completed
-        return _allTasks.where((t) => t.isCompleted).toList();
-      case 5: // Important (Urgent or High)
-        return _allTasks.where((t) => t.isImportant && !t.isCompleted).toList();
-      case 6: // Recurring Tasks
-        return [];
+      case 0: // Today
+        baseList = _allTasks.where((t) => t.isToday && !t.isCompleted).toList();
+        break;
+      case 1: // Upcoming
+        baseList = _allTasks.where((t) => t.isUpcoming && !t.isCompleted).toList();
+        break;
+      case 2: // Completed
+        baseList = _allTasks.where((t) => t.isCompleted).toList();
+        break;
       default:
-        return _allTasks;
+        baseList = _allTasks;
     }
+
+    if (_quickFilter == 'Overdue') {
+      return _allTasks.where((t) => t.isOverdue && !t.isCompleted).toList();
+    } else if (_quickFilter == 'Important') {
+      return baseList.where((t) => t.isImportant).toList();
+    }
+    return baseList;
   }
 
   Future<void> _quickAddTask(String text) async {
@@ -537,6 +541,101 @@ class TasksScreenState extends State<TasksScreen>
     );
   }
 
+  void _openRecurringTasksSheet() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.cardBackground,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setModalState) {
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(context).size.height * 0.75,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.repeat_rounded,
+                                color: AppColors.primaryPurple, size: 22),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Recurring Rules (${_recurringTasks.length})',
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primaryText,
+                              ),
+                            ),
+                          ],
+                        ),
+                        ElevatedButton.icon(
+                          onPressed: () async {
+                            Navigator.pop(ctx);
+                            await _addRecurringRule();
+                          },
+                          icon: const Icon(Icons.add, size: 16),
+                          label: const Text('Add Rule'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primaryPurple,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Recurring tasks auto-generate daily habits, study schedules, and interview drills.',
+                      style: TextStyle(
+                          fontSize: 12, color: AppColors.secondaryText),
+                    ),
+                    const SizedBox(height: 14),
+                    if (_recurringTasks.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 24),
+                        child: Center(
+                          child: Text(
+                            'No recurring rules configured yet.\nTap "Add Rule" to automate daily habits.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                                color: AppColors.mutedText, fontSize: 12.5),
+                          ),
+                        ),
+                      )
+                    else
+                      Flexible(
+                        child: ListView.builder(
+                          shrinkWrap: true,
+                          itemCount: _recurringTasks.length,
+                          itemBuilder: (context, idx) {
+                            final rt = _recurringTasks[idx];
+                            return _buildRecurringCard(rt);
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    ).then((_) => _loadData());
+  }
+
   // --- Goal Actions ---
   Future<void> _addGoal() async {
     final newGoal = await showDialog<LearningGoal>(
@@ -603,6 +702,11 @@ class TasksScreenState extends State<TasksScreen>
             ),
           ] else ...[
             IconButton(
+              icon: const Icon(Icons.repeat_rounded, size: 21),
+              tooltip: 'Recurring Tasks Rules',
+              onPressed: _openRecurringTasksSheet,
+            ),
+            IconButton(
               icon: const Icon(Icons.timer_outlined, size: 21),
               tooltip: 'Pomodoro Focus Timer',
               onPressed: () => _startFocusTimer(),
@@ -647,6 +751,8 @@ class TasksScreenState extends State<TasksScreen>
               onSelected: (val) {
                 if (val == 'select') {
                   _toggleSelectionMode();
+                } else if (val == 'recurring') {
+                  _openRecurringTasksSheet();
                 } else if (val == 'analytics') {
                   _openProductivityAnalytics();
                 }
@@ -659,6 +765,16 @@ class TasksScreenState extends State<TasksScreen>
                       Icon(Icons.checklist_rounded, size: 16),
                       SizedBox(width: 8),
                       Text('Bulk Select Mode'),
+                    ],
+                  ),
+                ),
+                const PopupMenuItem(
+                  value: 'recurring',
+                  child: Row(
+                    children: [
+                      Icon(Icons.repeat_rounded, size: 16),
+                      SizedBox(width: 8),
+                      Text('Recurring Rules'),
                     ],
                   ),
                 ),
@@ -678,9 +794,6 @@ class TasksScreenState extends State<TasksScreen>
         ],
         bottom: TabBar(
           controller: _tabController,
-          isScrollable: true,
-          tabAlignment: TabAlignment.start,
-          labelPadding: const EdgeInsets.symmetric(horizontal: 10),
           indicatorColor: AppColors.brightAccent,
           labelColor: AppColors.brightAccent,
           unselectedLabelColor: AppColors.mutedText,
@@ -689,32 +802,24 @@ class TasksScreenState extends State<TasksScreen>
           tabs: [
             Tab(
                 text:
-                    'My Day (${_allTasks.where((t) => t.isToday && !t.isCompleted).length})'),
-            Tab(text: 'All Tasks (${_allTasks.length})'),
+                    'Today (${_allTasks.where((t) => t.isToday && !t.isCompleted).length})'),
             Tab(
                 text:
-                    'Upcoming (${_allTasks.where((t) => t.isUpcoming).length})'),
-            Tab(
-                text:
-                    'Overdue (${_allTasks.where((t) => t.isOverdue).length})'),
+                    'Upcoming (${_allTasks.where((t) => t.isUpcoming && !t.isCompleted).length})'),
             Tab(
                 text:
                     'Completed (${_allTasks.where((t) => t.isCompleted).length})'),
-            Tab(
-                text:
-                    'Important (${_allTasks.where((t) => t.isImportant && !t.isCompleted).length})'),
-            Tab(text: 'Recurring (${_recurringTasks.length})'),
           ],
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: AppColors.primaryPurple,
         foregroundColor: Colors.white,
-        onPressed: _tabController.index == 6 ? _addRecurringRule : _addTask,
-        icon: Icon(_tabController.index == 6 ? Icons.repeat : Icons.add),
-        label: Text(
-          _tabController.index == 6 ? 'Add Rule' : 'Add Task',
-          style: const TextStyle(fontWeight: FontWeight.bold),
+        onPressed: _addTask,
+        icon: const Icon(Icons.add),
+        label: const Text(
+          'Add Task',
+          style: TextStyle(fontWeight: FontWeight.bold),
         ),
       ),
       body: _isLoading
@@ -825,6 +930,125 @@ class TasksScreenState extends State<TasksScreen>
                       ),
                     ),
 
+                    // Quick Filter Chips (All, Overdue, Important)
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                      child: Row(
+                        children: [
+                          FilterChip(
+                            label: const Text('All'),
+                            selected: _quickFilter == 'All',
+                            selectedColor: const Color(0xFFEDE9FE),
+                            checkmarkColor: AppColors.primaryPurple,
+                            labelStyle: TextStyle(
+                              color: _quickFilter == 'All'
+                                  ? AppColors.primaryPurple
+                                  : AppColors.secondaryText,
+                              fontWeight: _quickFilter == 'All'
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                              fontSize: 12,
+                            ),
+                            onSelected: (_) =>
+                                setState(() => _quickFilter = 'All'),
+                          ),
+                          const SizedBox(width: 8),
+                          FilterChip(
+                            avatar: _allTasks.any((t) => t.isOverdue && !t.isCompleted)
+                                ? const Icon(Icons.warning_amber_rounded,
+                                    size: 14, color: AppColors.error)
+                                : null,
+                            label: Text(
+                                'Overdue (${_allTasks.where((t) => t.isOverdue && !t.isCompleted).length})'),
+                            selected: _quickFilter == 'Overdue',
+                            selectedColor: const Color(0xFFFEE2E2),
+                            checkmarkColor: AppColors.error,
+                            labelStyle: TextStyle(
+                              color: _quickFilter == 'Overdue'
+                                  ? AppColors.error
+                                  : (_allTasks.any((t) => t.isOverdue && !t.isCompleted)
+                                      ? AppColors.error
+                                      : AppColors.secondaryText),
+                              fontWeight: _quickFilter == 'Overdue'
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                              fontSize: 12,
+                            ),
+                            onSelected: (_) => setState(() =>
+                                _quickFilter = _quickFilter == 'Overdue'
+                                    ? 'All'
+                                    : 'Overdue'),
+                          ),
+                          const SizedBox(width: 8),
+                          FilterChip(
+                            avatar: const Icon(Icons.star_rounded,
+                                size: 14, color: Color(0xFFF59E0B)),
+                            label: Text(
+                                'Important (${_allTasks.where((t) => t.isImportant && !t.isCompleted).length})'),
+                            selected: _quickFilter == 'Important',
+                            selectedColor: const Color(0xFFFEF3C7),
+                            checkmarkColor: const Color(0xFFB45309),
+                            labelStyle: TextStyle(
+                              color: _quickFilter == 'Important'
+                                  ? const Color(0xFFB45309)
+                                  : AppColors.secondaryText,
+                              fontWeight: _quickFilter == 'Important'
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                              fontSize: 12,
+                            ),
+                            onSelected: (_) => setState(() =>
+                                _quickFilter = _quickFilter == 'Important'
+                                    ? 'All'
+                                    : 'Important'),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // Overdue Alert Callout on Today Tab
+                    if (_tabController.index == 0 &&
+                        _allTasks.any((t) => t.isOverdue && !t.isCompleted) &&
+                        _quickFilter != 'Overdue')
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 4),
+                        child: InkWell(
+                          onTap: () => setState(() => _quickFilter = 'Overdue'),
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFEF2F2),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                  color: const Color(0xFFFCA5A5), width: 1),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.warning_amber_rounded,
+                                    color: AppColors.error, size: 20),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'You have ${_allTasks.where((t) => t.isOverdue && !t.isCompleted).length} overdue tasks! Tap to review.',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.error,
+                                    ),
+                                  ),
+                                ),
+                                const Icon(Icons.arrow_forward_ios_rounded,
+                                    color: AppColors.error, size: 12),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+
                     // Filter Chips Bar (Category, Priority, Sorting)
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
@@ -876,15 +1100,18 @@ class TasksScreenState extends State<TasksScreen>
                     ),
                     const SizedBox(height: 10),
 
-                    // Task Items List or Recurring Tab
-                    if (_tabController.index == 6)
-                      _buildRecurringTasksSection()
-                    else if (currentTasks.isEmpty)
+                    // Task Items List
+                    if (currentTasks.isEmpty)
                       EmptyStateWidget(
                         icon: Icons.checklist_rounded,
-                        title: 'No Tasks in this Tab',
-                        description:
-                            'Add daily study sessions, assignment deadlines, or interview practice to keep progressing.',
+                        title: _quickFilter == 'Overdue'
+                            ? 'No Overdue Tasks!'
+                            : _quickFilter == 'Important'
+                                ? 'No Important Tasks Here'
+                                : 'No Tasks in this Tab',
+                        description: _quickFilter == 'Overdue'
+                            ? 'Awesome job staying on track! You have no delayed tasks.'
+                            : 'Add daily study sessions, assignment deadlines, or interview practice to keep progressing.',
                         actionLabel: 'Add Task',
                         onAction: _addTask,
                       )
@@ -1096,20 +1323,20 @@ class TasksScreenState extends State<TasksScreen>
         label = '🚨 Urgent';
         break;
       case 'High':
-        bg = const Color(0xFFFFF7ED);
-        text = const Color(0xFFC2410C);
-        border = const Color(0xFFFB923C);
+        bg = const Color(0xFFFEE2E2);
+        text = const Color(0xFFB91C1C);
+        border = const Color(0xFFFCA5A5);
         label = '🔥 High';
         break;
       case 'Medium':
-        bg = const Color(0xFFF5F3FF);
-        text = AppColors.primaryPurple;
-        border = AppColors.border;
+        bg = const Color(0xFFFEF3C7);
+        text = const Color(0xFFB45309);
+        border = const Color(0xFFFCD34D);
         label = '⚡ Med';
         break;
       case 'Low':
       default:
-        bg = const Color(0xFFECFDF5);
+        bg = const Color(0xFFD1FAE5);
         text = const Color(0xFF047857);
         border = const Color(0xFF6EE7B7);
         label = '☕ Low';
@@ -1134,52 +1361,121 @@ class TasksScreenState extends State<TasksScreen>
     );
   }
 
+  Widget _buildCategoryIconAvatar(String category, bool isCompleted) {
+    IconData icon;
+    Color color;
+    switch (category.toLowerCase()) {
+      case 'dsa':
+      case 'coding':
+        icon = Icons.terminal_rounded;
+        color = const Color(0xFF6366F1);
+        break;
+      case 'project':
+      case 'development':
+        icon = Icons.code_rounded;
+        color = AppColors.primaryPurple;
+        break;
+      case 'study':
+      case 'academics':
+        icon = Icons.school_rounded;
+        color = const Color(0xFF0EA5E9);
+        break;
+      case 'interview':
+      case 'placement':
+        icon = Icons.work_rounded;
+        color = const Color(0xFF10B981);
+        break;
+      default:
+        icon = Icons.task_alt_rounded;
+        color = AppColors.primaryPurple;
+        break;
+    }
+
+    return Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        color: isCompleted
+            ? AppColors.border.withValues(alpha: 0.5)
+            : color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Icon(
+        icon,
+        size: 18,
+        color: isCompleted ? AppColors.mutedText : color,
+      ),
+    );
+  }
+
   Widget _buildTaskCard(TaskModel task) {
     final isOverdue = task.isOverdue;
     final isSelected = _selectedTaskIds.contains(task.id);
 
-    return CustomCard(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-      onTap: () {
-        if (_isSelectionMode && task.id != null) {
-          setState(() {
-            if (isSelected) {
-              _selectedTaskIds.remove(task.id!);
-            } else {
-              _selectedTaskIds.add(task.id!);
-            }
-          });
-        } else {
-          _editTask(task);
-        }
-      },
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (_isSelectionMode)
-            Checkbox(
-              value: isSelected,
-              activeColor: AppColors.primaryPurple,
-              onChanged: (val) {
-                if (task.id == null) return;
-                setState(() {
-                  if (val == true) {
-                    _selectedTaskIds.add(task.id!);
-                  } else {
-                    _selectedTaskIds.remove(task.id!);
-                  }
-                });
-              },
-            )
-          else
-            Padding(
-              padding: const EdgeInsets.only(top: 3, right: 6),
-              child: SpringCheckbox(
-                value: task.isCompleted,
-                onChanged: (_) => _toggleComplete(task),
+    final priorityAccentColor = isOverdue
+        ? AppColors.error
+        : (task.priority == 'Urgent'
+            ? const Color(0xFFEF4444)
+            : task.priority == 'High'
+                ? const Color(0xFFF97316)
+                : task.priority == 'Medium'
+                    ? const Color(0xFFF59E0B)
+                    : const Color(0xFF10B981));
+
+    return AnimatedOpacity(
+      duration: const Duration(milliseconds: 200),
+      opacity: task.isCompleted ? 0.65 : 1.0,
+      child: CustomCard(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        border: Border(
+          left: BorderSide(
+            color: priorityAccentColor,
+            width: 3.5,
+          ),
+          top: const BorderSide(color: AppColors.border, width: 1),
+          right: const BorderSide(color: AppColors.border, width: 1),
+          bottom: const BorderSide(color: AppColors.border, width: 1),
+        ),
+        onTap: () {
+          if (_isSelectionMode && task.id != null) {
+            setState(() {
+              if (isSelected) {
+                _selectedTaskIds.remove(task.id!);
+              } else {
+                _selectedTaskIds.add(task.id!);
+              }
+            });
+          } else {
+            _editTask(task);
+          }
+        },
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            if (_isSelectionMode)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Checkbox(
+                  value: isSelected,
+                  activeColor: AppColors.primaryPurple,
+                  onChanged: (val) {
+                    if (task.id == null) return;
+                    setState(() {
+                      if (val == true) {
+                        _selectedTaskIds.add(task.id!);
+                      } else {
+                        _selectedTaskIds.remove(task.id!);
+                      }
+                    });
+                  },
+                ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: _buildCategoryIconAvatar(task.category, task.isCompleted),
               ),
-            ),
           const SizedBox(width: 4),
           Expanded(
             child: Column(
@@ -1236,6 +1532,33 @@ class TasksScreenState extends State<TasksScreen>
                   runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
+                    if (isOverdue && !task.isCompleted)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEE2E2),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                              color: const Color(0xFFEF4444), width: 0.8),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.warning_amber_rounded,
+                                size: 11, color: AppColors.error),
+                            SizedBox(width: 3),
+                            Text(
+                              'Overdue',
+                              style: TextStyle(
+                                color: AppColors.error,
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     _buildVisualPriorityBadge(task.priority),
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -1252,6 +1575,33 @@ class TasksScreenState extends State<TasksScreen>
                           fontWeight: FontWeight.w600,
                         ),
                       ),
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          isOverdue && !task.isCompleted
+                              ? Icons.schedule_rounded
+                              : Icons.schedule_outlined,
+                          size: 13,
+                          color: isOverdue && !task.isCompleted
+                              ? AppColors.error
+                              : AppColors.mutedText,
+                        ),
+                        const SizedBox(width: 3),
+                        Text(
+                          DateFormatter.formatSmartDue(task.dueDate),
+                          style: TextStyle(
+                            color: isOverdue && !task.isCompleted
+                                ? AppColors.error
+                                : AppColors.secondaryText,
+                            fontSize: 11,
+                            fontWeight: isOverdue && !task.isCompleted
+                                ? FontWeight.w600
+                                : FontWeight.normal,
+                          ),
+                        ),
+                      ],
                     ),
                     if (task.earlyReminderLabel != null)
                       Container(
@@ -1284,28 +1634,6 @@ class TasksScreenState extends State<TasksScreen>
                           ],
                         ),
                       ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          isOverdue ? Icons.warning_rounded : Icons.schedule_rounded,
-                          size: 13,
-                          color: isOverdue ? AppColors.error : AppColors.mutedText,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          DateFormatter.relativeDueString(task.dueDate),
-                          style: TextStyle(
-                            color: isOverdue
-                                ? AppColors.error
-                                : AppColors.secondaryText,
-                            fontSize: 11,
-                            fontWeight:
-                                isOverdue ? FontWeight.bold : FontWeight.normal,
-                          ),
-                        ),
-                      ],
-                    ),
                     if (task.tags.isNotEmpty)
                       ...task.tags.map(
                         (tag) => Text(
@@ -1321,104 +1649,116 @@ class TasksScreenState extends State<TasksScreen>
               ],
             ),
           ),
-          PopupMenuButton<String>(
-            icon: const Icon(Icons.more_vert_rounded,
-                size: 18, color: AppColors.mutedText),
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(),
-            color: AppColors.cardBackground,
-            onSelected: (action) {
-              if (action == 'focus') {
-                _startFocusTimer(task);
-              } else if (action == 'postpone') {
-                _postponeTask(task);
-              } else if (action == 'duplicate') {
-                _duplicateTask(task);
-              } else if (action == 'edit') {
-                _editTask(task);
-              } else if (action == 'delete') {
-                _deleteTask(task);
-              } else if (action == 'toggle') {
-                _toggleComplete(task);
-              }
-            },
-            itemBuilder: (context) => [
-              const PopupMenuItem(
-                value: 'postpone',
-                child: Row(
-                  children: [
-                    Icon(Icons.schedule_send_rounded,
-                        size: 16, color: AppColors.primaryPurple),
-                    SizedBox(width: 8),
-                    Text('Postpone Deadline', style: TextStyle(fontSize: 13)),
-                  ],
+          const SizedBox(width: 6),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!_isSelectionMode)
+                SpringCheckbox(
+                  value: task.isCompleted,
+                  onChanged: (_) => _toggleComplete(task),
                 ),
-              ),
-              const PopupMenuItem(
-                value: 'focus',
-                child: Row(
-                  children: [
-                    Icon(Icons.timer_outlined, size: 16, color: AppColors.primaryPurple),
-                    SizedBox(width: 8),
-                    Text('Start Focus Timer', style: TextStyle(fontSize: 13)),
-                  ],
-                ),
-              ),
-              const PopupMenuItem(
-                value: 'duplicate',
-                child: Row(
-                  children: [
-                    Icon(Icons.copy_rounded, size: 16, color: AppColors.secondaryText),
-                    SizedBox(width: 8),
-                    Text('Duplicate Task', style: TextStyle(fontSize: 13)),
-                  ],
-                ),
-              ),
-              const PopupMenuItem(
-                value: 'edit',
-                child: Row(
-                  children: [
-                    Icon(Icons.edit_rounded, size: 16, color: AppColors.secondaryText),
-                    SizedBox(width: 8),
-                    Text('Edit', style: TextStyle(fontSize: 13)),
-                  ],
-                ),
-              ),
-              PopupMenuItem(
-                value: 'toggle',
-                child: Row(
-                  children: [
-                    Icon(
-                      task.isCompleted
-                          ? Icons.replay_rounded
-                          : Icons.check_circle_rounded,
-                      size: 16,
-                      color: AppColors.success,
+              PopupMenuButton<String>(
+                icon: const Icon(Icons.more_vert_rounded,
+                    size: 18, color: AppColors.mutedText),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                color: AppColors.cardBackground,
+                onSelected: (action) {
+                  if (action == 'focus') {
+                    _startFocusTimer(task);
+                  } else if (action == 'postpone') {
+                    _postponeTask(task);
+                  } else if (action == 'duplicate') {
+                    _duplicateTask(task);
+                  } else if (action == 'edit') {
+                    _editTask(task);
+                  } else if (action == 'delete') {
+                    _deleteTask(task);
+                  } else if (action == 'toggle') {
+                    _toggleComplete(task);
+                  }
+                },
+                itemBuilder: (context) => [
+                  const PopupMenuItem(
+                    value: 'postpone',
+                    child: Row(
+                      children: [
+                        Icon(Icons.schedule_send_rounded,
+                            size: 16, color: AppColors.primaryPurple),
+                        SizedBox(width: 8),
+                        Text('Postpone Deadline', style: TextStyle(fontSize: 13)),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      task.isCompleted ? 'Restore to Pending' : 'Mark Completed',
-                      style: const TextStyle(fontSize: 13),
+                  ),
+                  const PopupMenuItem(
+                    value: 'focus',
+                    child: Row(
+                      children: [
+                        Icon(Icons.timer_outlined, size: 16, color: AppColors.primaryPurple),
+                        SizedBox(width: 8),
+                        Text('Start Focus Timer', style: TextStyle(fontSize: 13)),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-              const PopupMenuItem(
-                value: 'delete',
-                child: Row(
-                  children: [
-                    Icon(Icons.delete_rounded, size: 16, color: AppColors.error),
-                    SizedBox(width: 8),
-                    Text('Delete',
-                        style: TextStyle(color: AppColors.error, fontSize: 13)),
-                  ],
-                ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'duplicate',
+                    child: Row(
+                      children: [
+                        Icon(Icons.copy_rounded, size: 16, color: AppColors.secondaryText),
+                        SizedBox(width: 8),
+                        Text('Duplicate Task', style: TextStyle(fontSize: 13)),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'edit',
+                    child: Row(
+                      children: [
+                        Icon(Icons.edit_rounded, size: 16, color: AppColors.secondaryText),
+                        SizedBox(width: 8),
+                        Text('Edit', style: TextStyle(fontSize: 13)),
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: 'toggle',
+                    child: Row(
+                      children: [
+                        Icon(
+                          task.isCompleted
+                              ? Icons.replay_rounded
+                              : Icons.check_circle_rounded,
+                          size: 16,
+                          color: AppColors.success,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          task.isCompleted ? 'Restore to Pending' : 'Mark Completed',
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'delete',
+                    child: Row(
+                      children: [
+                        Icon(Icons.delete_rounded, size: 16, color: AppColors.error),
+                        SizedBox(width: 8),
+                        Text('Delete',
+                            style: TextStyle(color: AppColors.error, fontSize: 13)),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
         ],
       ),
-    );
+    ),
+  );
   }
 
   Widget _buildQuickTaskBar() {
@@ -1467,30 +1807,6 @@ class TasksScreenState extends State<TasksScreen>
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildRecurringTasksSection() {
-    if (_recurringTasks.isEmpty) {
-      return EmptyStateWidget(
-        icon: Icons.repeat_rounded,
-        title: 'No Recurring Tasks',
-        description:
-            'Set up daily coding habits, weekly subject reviews, or recurring placement milestones.',
-        actionLabel: 'Add Recurring Rule',
-        onAction: _addRecurringRule,
-      );
-    }
-
-    return ListView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      itemCount: _recurringTasks.length,
-      itemBuilder: (context, index) {
-        final rt = _recurringTasks[index];
-        return _buildRecurringCard(rt);
-      },
     );
   }
 

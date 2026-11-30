@@ -94,8 +94,6 @@ class _MainNavigationShellState extends State<MainNavigationShell>
       GlobalKey<DashboardScreenState>();
   final GlobalKey<SkillsScreenState> _skillsKey =
       GlobalKey<SkillsScreenState>();
-  final GlobalKey<ProjectsScreenState> _projectsKey =
-      GlobalKey<ProjectsScreenState>();
   final GlobalKey<TasksScreenState> _tasksKey =
       GlobalKey<TasksScreenState>();
   final GlobalKey<PlacementScreenState> _placementKey =
@@ -104,7 +102,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
   @override
   void initState() {
     super.initState();
-    _currentIndex = widget.initialIndex.clamp(0, 4);
+    _currentIndex = widget.initialIndex.clamp(0, 3);
     WidgetsBinding.instance.addObserver(this);
     _checkRestoreState();
   }
@@ -114,7 +112,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
       final savedTab = await NavigationStateService.instance.getActiveTab();
       if (mounted && savedTab != _currentIndex) {
         setState(() {
-          _currentIndex = savedTab.clamp(0, 4);
+          _currentIndex = savedTab.clamp(0, 3);
         });
       }
     }
@@ -138,6 +136,8 @@ class _MainNavigationShellState extends State<MainNavigationShell>
       targetScreen = const CareerRoadmapsScreen();
     } else if (route == 'resume_builder') {
       targetScreen = const ResumeScreen();
+    } else if (route == 'portfolio' || route == 'projects') {
+      targetScreen = const ProjectsScreen();
     }
 
     if (targetScreen != null && mounted) {
@@ -165,7 +165,14 @@ class _MainNavigationShellState extends State<MainNavigationShell>
 
   void _onTabSelected(int index) {
     HapticFeedback.selectionClick();
-    final clamped = index.clamp(0, 4);
+    int effectiveIndex = index;
+    // Backward compatibility for legacy 5-tab calls
+    if (effectiveIndex == 4) {
+      effectiveIndex = 3; // Placement
+    } else if (effectiveIndex == 3) {
+      effectiveIndex = 2; // Tasks
+    }
+    final clamped = effectiveIndex.clamp(0, 3);
     setState(() {
       _currentIndex = clamped;
     });
@@ -175,10 +182,8 @@ class _MainNavigationShellState extends State<MainNavigationShell>
     } else if (clamped == 1) {
       _skillsKey.currentState?.reload();
     } else if (clamped == 2) {
-      _projectsKey.currentState?.reload();
-    } else if (clamped == 3) {
       _tasksKey.currentState?.reload();
-    } else if (clamped == 4) {
+    } else if (clamped == 3) {
       _placementKey.currentState?.reload();
     }
   }
@@ -188,10 +193,17 @@ class _MainNavigationShellState extends State<MainNavigationShell>
     final destinations = [
       DashboardScreen(
         key: _dashboardKey,
-        onNavigateTab: _onTabSelected,
+        onNavigateTab: (index) {
+          if (index == 4) {
+            _onTabSelected(3);
+          } else if (index == 3) {
+            _onTabSelected(2);
+          } else {
+            _onTabSelected(index);
+          }
+        },
       ),
       SkillsScreen(key: _skillsKey),
-      ProjectsScreen(key: _projectsKey),
       TasksScreen(key: _tasksKey),
       PlacementScreen(key: _placementKey),
     ];
@@ -211,30 +223,30 @@ class _MainNavigationShellState extends State<MainNavigationShell>
         child: NavigationBar(
           selectedIndex: _currentIndex,
           onDestinationSelected: _onTabSelected,
+          elevation: 0,
+          backgroundColor: AppColors.cardBackground,
+          indicatorColor: const Color(0xFFEDE9FE),
+          height: 64,
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
           destinations: const [
             NavigationDestination(
               icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home_rounded),
+              selectedIcon: Icon(Icons.home_rounded, color: AppColors.primaryPurple),
               label: 'Home',
             ),
             NavigationDestination(
               icon: Icon(Icons.code_outlined),
-              selectedIcon: Icon(Icons.code_rounded),
+              selectedIcon: Icon(Icons.code_rounded, color: AppColors.primaryPurple),
               label: 'Skills',
             ),
             NavigationDestination(
-              icon: Icon(Icons.folder_special_outlined),
-              selectedIcon: Icon(Icons.folder_special_rounded),
-              label: 'Portfolio',
-            ),
-            NavigationDestination(
               icon: Icon(Icons.checklist_rtl_outlined),
-              selectedIcon: Icon(Icons.checklist_rtl_rounded),
+              selectedIcon: Icon(Icons.checklist_rtl_rounded, color: AppColors.primaryPurple),
               label: 'Tasks',
             ),
             NavigationDestination(
               icon: Icon(Icons.school_outlined),
-              selectedIcon: Icon(Icons.school_rounded),
+              selectedIcon: Icon(Icons.school_rounded, color: AppColors.primaryPurple),
               label: 'Placement',
             ),
           ],

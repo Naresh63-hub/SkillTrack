@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../models/student_profile.dart';
 
@@ -58,6 +59,15 @@ class _BentoProfileHeaderState extends State<BentoProfileHeader>
         ? p.targetJobRole.trim()
         : 'Software Engineer';
 
+    final now = DateTime.now();
+    final hour = now.hour;
+    final greeting = hour < 12
+        ? 'Good morning'
+        : hour < 17
+            ? 'Good afternoon'
+            : 'Good evening';
+    final todayFormatted = DateFormat('EEEE, d MMM').format(now);
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -112,11 +122,26 @@ class _BentoProfileHeaderState extends State<BentoProfileHeader>
               ),
               const SizedBox(width: 12),
 
-              // Name & College
+              // Greeting, Name & College
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Row(
+                      children: [
+                        Text(
+                          greeting,
+                          style: const TextStyle(
+                            color: AppColors.mutedText,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const Text('👋', style: TextStyle(fontSize: 11)),
+                      ],
+                    ),
+                    const SizedBox(height: 1),
                     Text(
                       name,
                       style: const TextStyle(
@@ -130,10 +155,10 @@ class _BentoProfileHeaderState extends State<BentoProfileHeader>
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      college,
+                      '$todayFormatted • $college',
                       style: const TextStyle(
                         color: AppColors.secondaryText,
-                        fontSize: 11.5,
+                        fontSize: 11,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -152,22 +177,24 @@ class _BentoProfileHeaderState extends State<BentoProfileHeader>
                     padding: const EdgeInsets.symmetric(
                         horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
-                      gradient: LinearGradient(
+                      gradient: const LinearGradient(
                         colors: [
-                          const Color(0xFFFEF3C7),
-                          const Color(0xFFFDE68A).withValues(alpha: 0.8),
+                          Color(0xFFFEF3C7),
+                          Color(0xFFFEE2E2),
                         ],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
                       ),
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
-                        color: const Color(0xFFF59E0B).withValues(alpha: 0.6),
+                        color: const Color(0xFFF97316),
                         width: 1.2,
                       ),
                       boxShadow: [
                         BoxShadow(
                           color:
-                              const Color(0xFFF59E0B).withValues(alpha: 0.2),
-                          blurRadius: 6,
+                              const Color(0xFFF97316).withValues(alpha: 0.22),
+                          blurRadius: 8,
                           offset: const Offset(0, 2),
                         ),
                       ],
@@ -180,7 +207,7 @@ class _BentoProfileHeaderState extends State<BentoProfileHeader>
                         Text(
                           '${widget.streakDays} Day${widget.streakDays == 1 ? "" : "s"}',
                           style: const TextStyle(
-                            color: Color(0xFFB45309),
+                            color: Color(0xFFC2410C),
                             fontSize: 11.5,
                             fontWeight: FontWeight.bold,
                           ),

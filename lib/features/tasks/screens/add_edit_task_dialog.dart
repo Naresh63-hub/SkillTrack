@@ -836,9 +836,36 @@ class _AddEditTaskDialogState extends State<AddEditTaskDialog>
                         ],
                       ),
                       if (_setReminder) ...[
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 10),
+                        // Presets
                         const Text(
-                          'Select alert times (multiple allowed):',
+                          'Quick Presets:',
+                          style: TextStyle(
+                            color: AppColors.secondaryText,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              _buildPresetChip('15m before (Recommended)', [15]),
+                              const SizedBox(width: 6),
+                              _buildPresetChip('At due time', [0]),
+                              const SizedBox(width: 6),
+                              _buildPresetChip('1h before', [60]),
+                              const SizedBox(width: 6),
+                              _buildPresetChip('1d before', [1440]),
+                              const SizedBox(width: 6),
+                              _buildPresetChip('Exam / Interview (1d + 1h + 15m)', [1440, 60, 15]),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Alert Timings (tap to toggle multiple):',
                           style: TextStyle(
                             color: AppColors.secondaryText,
                             fontSize: 11.5,
@@ -851,11 +878,10 @@ class _AddEditTaskDialogState extends State<AddEditTaskDialog>
                           runSpacing: 6,
                           children: [
                             _buildReminderChip(0, 'At due time'),
-                            _buildReminderChip(5, '5 min before'),
-                            _buildReminderChip(15, '15 min before'),
-                            _buildReminderChip(30, '30 min before'),
-                            _buildReminderChip(60, '1 hour before'),
-                            _buildReminderChip(1440, '1 day before'),
+                            _buildReminderChip(15, '15m before'),
+                            _buildReminderChip(30, '30m before'),
+                            _buildReminderChip(60, '1h before'),
+                            _buildReminderChip(1440, '1d before'),
                           ],
                         ),
                         const SizedBox(height: 10),
@@ -866,7 +892,7 @@ class _AddEditTaskDialogState extends State<AddEditTaskDialog>
                               icon: const Icon(Icons.alarm_add_rounded, size: 14),
                               label: Text(
                                 _customReminderDate == null
-                                    ? '+ Custom Reminder Time'
+                                    ? '+ Custom Date & Time'
                                     : 'Custom: ${DateFormat('MMM d, h:mm a').format(_getCustomReminderFull())}',
                                 style: const TextStyle(fontSize: 11),
                               ),
@@ -903,6 +929,9 @@ class _AddEditTaskDialogState extends State<AddEditTaskDialog>
                               ),
                           ],
                         ),
+                        const SizedBox(height: 12),
+                        // Live Reminder Preview
+                        _buildLiveReminderPreview(),
                       ],
                     ],
                   ),
@@ -936,6 +965,178 @@ class _AddEditTaskDialogState extends State<AddEditTaskDialog>
     final d = _customReminderDate ?? DateTime.now();
     final t = _customReminderTime ?? TimeOfDay.now();
     return DateTime(d.year, d.month, d.day, t.hour, t.minute);
+  }
+
+  Widget _buildPresetChip(String label, List<int> offsets) {
+    final matches = offsets.length == _selectedReminderOffsets.length &&
+        offsets.every(_selectedReminderOffsets.contains);
+    return ActionChip(
+      avatar: matches
+          ? const Icon(Icons.check, size: 14, color: Colors.white)
+          : null,
+      label: Text(label, style: const TextStyle(fontSize: 11)),
+      backgroundColor:
+          matches ? AppColors.primaryPurple : AppColors.secondaryCard,
+      labelStyle: TextStyle(
+        color: matches ? Colors.white : AppColors.primaryText,
+        fontWeight: matches ? FontWeight.bold : FontWeight.w500,
+      ),
+      side: BorderSide(
+        color: matches ? AppColors.primaryPurple : AppColors.border,
+        width: 1,
+      ),
+      onPressed: () {
+        setState(() {
+          _selectedReminderOffsets
+            ..clear()
+            ..addAll(offsets);
+        });
+      },
+    );
+  }
+
+  Widget _buildLiveReminderPreview() {
+    final fullDueDate = DateTime(
+      _dueDate.year,
+      _dueDate.month,
+      _dueDate.day,
+      _dueTime.hour,
+      _dueTime.minute,
+    );
+
+    final now = DateTime.now();
+    final alerts = <(DateTime, String)>[];
+
+    for (final mins in (_selectedReminderOffsets.toList()..sort())) {
+      final dt = fullDueDate.subtract(Duration(minutes: mins));
+      final label = mins == 0
+          ? 'at due time'
+          : mins < 60
+              ? '${mins}m early'
+              : mins == 60
+                  ? '1h early'
+                  : '${mins ~/ 60}h early';
+      alerts.add((dt, label));
+    }
+
+    if (_customReminderDate != null) {
+      alerts.add((_getCustomReminderFull(), 'custom'));
+    }
+
+    alerts.sort((a, b) => a.$1.compareTo(b.$1));
+
+    if (alerts.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: AppColors.secondaryCard.withValues(alpha: 0.5),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: const Row(
+          children: [
+            Icon(Icons.notifications_off_outlined,
+                size: 16, color: AppColors.mutedText),
+            SizedBox(width: 8),
+            Text('No reminder times selected',
+                style: TextStyle(fontSize: 11.5, color: AppColors.mutedText)),
+          ],
+        ),
+      );
+    }
+
+    final hasFuture = alerts.any((a) => a.$1.isAfter(now));
+
+    String formatAlertTime(DateTime dt) {
+      final isToday = dt.year == now.year &&
+          dt.month == now.month &&
+          dt.day == now.day;
+      final tomorrow = now.add(const Duration(days: 1));
+      final isTomorrow = dt.year == tomorrow.year &&
+          dt.month == tomorrow.month &&
+          dt.day == tomorrow.day;
+
+      final timeStr = DateFormat('h:mm a').format(dt);
+      if (isToday) return 'Today at $timeStr';
+      if (isTomorrow) return 'Tomorrow at $timeStr';
+      return DateFormat('MMM d, h:mm a').format(dt);
+    }
+
+    final previewLines = alerts.map((a) {
+      final isPast = a.$1.isBefore(now);
+      final formatted = formatAlertTime(a.$1);
+      final tag = a.$2;
+      return '${isPast ? '⚠️ ' : '🔔 '}$formatted ($tag)';
+    }).toList();
+
+    final bgColor = hasFuture
+        ? const Color(0xFFF5F3FF)
+        : const Color(0xFFFFFBEB);
+    final borderColor = hasFuture
+        ? AppColors.border
+        : const Color(0xFFFCD34D);
+
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderColor, width: 1.2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                hasFuture
+                    ? Icons.notifications_active_rounded
+                    : Icons.warning_amber_rounded,
+                size: 16,
+                color: hasFuture
+                    ? AppColors.primaryPurple
+                    : AppColors.warning,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                hasFuture
+                    ? (alerts.length == 1
+                        ? 'Live Reminder Preview:'
+                        : '${alerts.length} Scheduled Reminder Alerts:')
+                    : 'Alerts Skipped (Times in Past):',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: hasFuture
+                      ? AppColors.primaryPurple
+                      : AppColors.warning,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          for (final line in previewLines)
+            Padding(
+              padding: const EdgeInsets.only(left: 4, bottom: 2),
+              child: Text(
+                line,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primaryText,
+                ),
+              ),
+            ),
+          if (!hasFuture)
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: Text(
+                'Note: Reminders cannot trigger for past times. Set a future due date/time.',
+                style: TextStyle(fontSize: 10.5, color: AppColors.mutedText),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   Widget _buildReminderChip(int mins, String label) {

@@ -267,8 +267,6 @@ class DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-
-
   void _showStreakInfoDialog() {
     showDialog(
       context: context,
@@ -470,7 +468,7 @@ class DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _quickPlacementPrep() {
-    widget.onNavigateTab?.call(4); // Placement Tab
+    widget.onNavigateTab?.call(3); // Placement Tab
   }
 
   void _quickGenerateResume() {
@@ -937,10 +935,14 @@ class DashboardScreenState extends State<DashboardScreen> {
                   ),
                   const SizedBox(height: 14),
 
-                  // Today's 3 Non-Negotiables Daily Checklist & POTD
+                  // Today's 3 Non-Negotiables Daily Checklist & POTD (Hero Card)
                   DailyFocusChecklist(
                     onStreakActivity: _loadDashboardData,
                   ),
+                  const SizedBox(height: 12),
+
+                  // Secondary Row: Small Metric Chips (Tasks, Streak, Focus, Placement)
+                  _buildDashboardMetricChipsRow(),
                   const SizedBox(height: 16),
 
                   // Upcoming Placement Interview Banner (if active)
@@ -1253,6 +1255,93 @@ class DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDashboardMetricChipsRow() {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      physics: const BouncingScrollPhysics(),
+      child: Row(
+        children: [
+          _buildQuickMetricChip(
+            icon: Icons.checklist_rtl_rounded,
+            label: '$_pendingTasksCount Due',
+            color: const Color(0xFF8B5CF6),
+            onTap: () => widget.onNavigateTab?.call(3), // Tasks tab
+          ),
+          const SizedBox(width: 8),
+          _buildQuickMetricChip(
+            icon: Icons.local_fire_department_rounded,
+            label: '$_activeStreak Day Streak',
+            color: const Color(0xFFF97316),
+            onTap: _showStreakInfoDialog,
+          ),
+          const SizedBox(width: 8),
+          _buildQuickMetricChip(
+            icon: Icons.timer_outlined,
+            label: 'Focus Timer',
+            color: const Color(0xFF6366F1),
+            onTap: _openFocusTimer,
+          ),
+          const SizedBox(width: 8),
+          _buildQuickMetricChip(
+            icon: Icons.school_rounded,
+            label: _upcomingInterview != null ? 'Interview Active' : 'Placement Prep',
+            color: const Color(0xFF10B981),
+            onTap: () => widget.onNavigateTab?.call(4), // Placement tab
+          ),
+          const SizedBox(width: 8),
+          _buildQuickMetricChip(
+            icon: Icons.code_rounded,
+            label: '$_skillsCount Skills',
+            color: const Color(0xFF0EA5E9),
+            onTap: () => widget.onNavigateTab?.call(1), // Skills tab
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQuickMetricChip({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+        decoration: BoxDecoration(
+          color: AppColors.cardBackground,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.border, width: 1),
+          boxShadow: [
+            BoxShadow(
+              color: color.withValues(alpha: 0.08),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 15, color: color),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: const TextStyle(
+                color: AppColors.primaryText,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
         ),
       ),
     );
