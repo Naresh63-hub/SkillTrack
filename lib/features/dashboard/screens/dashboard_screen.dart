@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/utils/date_formatter.dart';
 import '../../../core/widgets/custom_card.dart';
 import '../../../core/widgets/section_header.dart';
 import '../../../core/widgets/skilltrack_logo.dart';
@@ -17,8 +18,6 @@ import '../../../repositories/certificates_repository.dart';
 import '../../../repositories/placement_repository.dart';
 import '../widgets/overall_progress_card.dart';
 import '../widgets/metric_summary_grid.dart';
-import '../widgets/quick_action_button.dart';
-import '../widgets/upcoming_deadlines_list.dart';
 import '../widgets/recent_projects_list.dart';
 import '../widgets/weekly_activity_card.dart';
 import '../widgets/continue_learning_section.dart';
@@ -30,12 +29,11 @@ import '../widgets/recent_certificates_list.dart';
 import '../widgets/interview_prep_progress_card.dart';
 import '../../placement/screens/interview_prep_screen.dart';
 
-import '../../skills/screens/add_edit_skill_dialog.dart';
 import '../../skills/screens/skill_detail_screen.dart';
 import '../../certificates/screens/add_edit_certificate_dialog.dart';
 import '../../certificates/screens/certificates_screen.dart';
-import '../../projects/screens/add_edit_project_screen.dart';
 import '../../projects/screens/project_detail_screen.dart';
+import '../../projects/screens/projects_screen.dart';
 import '../../tasks/screens/add_edit_task_dialog.dart';
 import '../../resume/screens/resume_screen.dart';
 import '../../analytics/screens/analytics_screen.dart';
@@ -105,6 +103,31 @@ class DashboardScreenState extends State<DashboardScreen> {
   List<Certificate> _recentCertificates = [];
   int _mockInterviewsCount = 0;
   int _unreadNotifications = 0;
+  bool _showDeepMetrics = false;
+
+  void _openPortfolioScreen() {
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute(builder: (ctx) => const ProjectsScreen()),
+        )
+        .then((_) => _loadDashboardData());
+  }
+
+  Future<void> _toggleTaskComplete(TaskModel task) async {
+    final updated = task.copyWith(
+      isCompleted: !task.isCompleted,
+      status: !task.isCompleted ? 'Completed' : 'In Progress',
+    );
+    await _tasksRepo.updateTask(updated);
+    if (task.id != null) {
+      if (updated.isCompleted) {
+        await TaskReminderService().cancelTaskReminders(task.id!);
+      } else {
+        await TaskReminderService().syncTaskReminders(updated, task.id!);
+      }
+    }
+    _loadDashboardData();
+  }
 
   bool _isLoading = true;
 
@@ -410,7 +433,7 @@ class DashboardScreenState extends State<DashboardScreen> {
                 child: ElevatedButton(
                   onPressed: () {
                     Navigator.of(ctx).pop();
-                    widget.onNavigateTab?.call(3); // Tasks tab
+                    widget.onNavigateTab?.call(2); // Tasks tab
                   },
                   child: const Text('View All Tasks'),
                 ),
@@ -423,38 +446,6 @@ class DashboardScreenState extends State<DashboardScreen> {
   }
 
   // Quick Action handlers
-  Future<void> _quickAddSkill() async {
-    final newSkill = await showDialog<Skill>(
-      context: context,
-      builder: (ctx) => const AddEditSkillDialog(),
-    );
-    if (newSkill != null) {
-      await _skillsRepo.addSkill(newSkill);
-      _loadDashboardData();
-    }
-  }
-
-  Future<void> _quickAddCert() async {
-    final newCert = await showDialog<Certificate>(
-      context: context,
-      builder: (ctx) => const AddEditCertificateDialog(),
-    );
-    if (newCert != null) {
-      await _certsRepo.addCertificate(newCert);
-      _loadDashboardData();
-    }
-  }
-
-  Future<void> _quickAddProject() async {
-    final newProj = await Navigator.of(context).push<Project>(
-      MaterialPageRoute(builder: (ctx) => const AddEditProjectScreen()),
-    );
-    if (newProj != null) {
-      await _projectsRepo.addProject(newProj);
-      _loadDashboardData();
-    }
-  }
-
   Future<void> _quickAddTask() async {
     final newTask = await showDialog<TaskModel>(
       context: context,
@@ -465,10 +456,6 @@ class DashboardScreenState extends State<DashboardScreen> {
       await TaskReminderService().syncTaskReminders(newTask, id);
       _loadDashboardData();
     }
-  }
-
-  void _quickPlacementPrep() {
-    widget.onNavigateTab?.call(3); // Placement Tab
   }
 
   void _quickGenerateResume() {
@@ -659,74 +646,6 @@ class DashboardScreenState extends State<DashboardScreen> {
     }
 
     final p = _profile!;
-
-    final quickActions = [
-      QuickActionItem(
-          label: 'Daily Planner',
-          icon: Icons.calendar_view_day_rounded,
-          color: const Color(0xFF6366F1),
-          onTap: _openDailyPlanner),
-      QuickActionItem(
-          label: 'Focus Timer',
-          icon: Icons.timer_outlined,
-          color: const Color(0xFF8B5CF6),
-          onTap: _openFocusTimer),
-      QuickActionItem(
-          label: 'Habit Tracker',
-          icon: Icons.checklist_rtl_rounded,
-          color: const Color(0xFF10B981),
-          onTap: _openHabitTracker),
-      QuickActionItem(
-          label: 'Calendar',
-          icon: Icons.calendar_month_rounded,
-          color: const Color(0xFF0EA5E9),
-          onTap: _openCalendar),
-      QuickActionItem(
-          label: 'Add Skill',
-          icon: Icons.code_rounded,
-          color: AppColors.primaryPurple,
-          onTap: _quickAddSkill),
-      QuickActionItem(
-          label: 'Skill Roadmaps',
-          icon: Icons.alt_route_rounded,
-          color: AppColors.secondaryAccent,
-          onTap: _openRoadmaps),
-      QuickActionItem(
-          label: 'Notes & Planner',
-          icon: Icons.event_note_rounded,
-          color: const Color(0xFF38BDF8),
-          onTap: () => _openNotesPlanner()),
-      QuickActionItem(
-          label: 'Add Certificate',
-          icon: Icons.verified_rounded,
-          color: AppColors.gradientHighlight,
-          onTap: _quickAddCert),
-      QuickActionItem(
-          label: 'Add Project',
-          icon: Icons.folder_rounded,
-          color: AppColors.lightPurple,
-          onTap: _quickAddProject),
-      QuickActionItem(
-          label: 'Add Task',
-          icon: Icons.task_alt_rounded,
-          color: AppColors.warning,
-          onTap: _quickAddTask),
-      QuickActionItem(
-          label: 'Placement Prep',
-          icon: Icons.school_rounded,
-          color: const Color(0xFFC084FC),
-          onTap: _quickPlacementPrep),
-      QuickActionItem(
-          label: 'Build Resume',
-          icon: Icons.picture_as_pdf_rounded,
-          color: AppColors.lightPurple,
-          onTap: _quickGenerateResume),
-      QuickActionItem(
-          label: 'Certifications',
-          icon: Icons.workspace_premium_rounded,
-          color: const Color(0xFF34D399),
-          onTap: _openCertificatesScreen),
-    ];
 
     final ongoingSkills =
         _allSkills.where((s) => s.progressPercentage < 100).toList();
@@ -935,7 +854,15 @@ class DashboardScreenState extends State<DashboardScreen> {
                   ),
                   const SizedBox(height: 14),
 
-                  // Today's 3 Non-Negotiables Daily Checklist & POTD (Hero Card)
+                  // 1. Primary Action Hero CTA (Top daily focus, next deadline or roadmap CTA)
+                  _buildPrimaryActionHero(),
+                  const SizedBox(height: 14),
+
+                  // 2. Today's Due Tasks & Next Deadline Card (Direct Checkable Items)
+                  _buildTodayTasksCard(),
+                  const SizedBox(height: 14),
+
+                  // 3. Today's 3 Non-Negotiables Daily Checklist & POTD
                   DailyFocusChecklist(
                     onStreakActivity: _loadDashboardData,
                   ),
@@ -948,7 +875,7 @@ class DashboardScreenState extends State<DashboardScreen> {
                   // Upcoming Placement Interview Banner (if active)
                   if (_upcomingInterview != null) ...[
                     InkWell(
-                      onTap: () => widget.onNavigateTab?.call(4),
+                      onTap: () => widget.onNavigateTab?.call(3),
                       borderRadius: BorderRadius.circular(16),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
@@ -1048,209 +975,12 @@ class DashboardScreenState extends State<DashboardScreen> {
                     const SizedBox(height: 14),
                   ],
 
-                  // B. Overall Progress Card
-                  OverallProgressCard(
-                    metrics: _metrics,
-                    skillsCompleted: _completedSkillsCount,
-                    projectsCompleted: _completedProjectsCount,
-                    onTap: () async {
-                      await Navigator.of(context).push(
-                        MaterialPageRoute(
-                            builder: (ctx) => const AnalyticsScreen()),
-                      );
-                      _loadDashboardData();
-                    },
-                  ),
+                  // 4. Plan & Productivity Hub (8 Quick Access Modules)
+                  _buildPlanAndToolsHub(),
                   const SizedBox(height: 18),
 
-                  // Quick Actions Bar
-                  const Text(
-                    'Quick Actions',
-                    style: TextStyle(
-                      color: AppColors.primaryText,
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  QuickActionsBar(actions: quickActions),
-                  const SizedBox(height: 20),
-
-                  // C. Statistics Cards (MetricSummaryGrid)
-                  const Text(
-                    'Preparation Metrics',
-                    style: TextStyle(
-                      color: AppColors.primaryText,
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  MetricSummaryGrid(
-                    skillsCount: _skillsCount,
-                    certsCount: _certsCount,
-                    projectsCount: _projectsCount,
-                    pendingTasksCount: _pendingTasksCount,
-                    completedTasksCount: _completedTasksCount,
-                    placementProgress: _metrics.placementPercentage,
-                    onNavigateTab: widget.onNavigateTab,
-                    onCertificatesTap: _openCertificatesScreen,
-                  ),
-                  const SizedBox(height: 20),
-
-                  // D. Weekly Learning Activity
-                  WeeklyActivityCard(
-                    tasks: _allTasks,
-                    skills: _allSkills,
-                    projects: _allProjects,
-                    activeDates: _savedActiveDates,
-                    onNavigateTab: widget.onNavigateTab,
-                    onTap: () {
-                      Navigator.of(context)
-                          .push(
-                            MaterialPageRoute(
-                              builder: (ctx) => WeeklyPlansScreen(
-                                initialTasks: _allTasks,
-                                initialSkills: _allSkills,
-                                initialProjects: _allProjects,
-                                activeDates: _savedActiveDates,
-                                initialDayIndex: -1,
-                                onNavigateTab: widget.onNavigateTab,
-                              ),
-                            ),
-                          )
-                          .then((_) => _loadDashboardData());
-                    },
-                    onDayTap: (dayIdx) {
-                      Navigator.of(context)
-                          .push(
-                            MaterialPageRoute(
-                              builder: (ctx) => WeeklyPlansScreen(
-                                initialTasks: _allTasks,
-                                initialSkills: _allSkills,
-                                initialProjects: _allProjects,
-                                activeDates: _savedActiveDates,
-                                initialDayIndex: dayIdx,
-                                onNavigateTab: widget.onNavigateTab,
-                              ),
-                            ),
-                          )
-                          .then((_) => _loadDashboardData());
-                    },
-                  ),
-                  const SizedBox(height: 20),
-
-                  // E. Continue Learning Section
-                  ContinueLearningSection(
-                    ongoingSkills: ongoingSkills,
-                    ongoingProjects: ongoingProjects,
-                    onSkillTap: (skill) {
-                      Navigator.of(context)
-                          .push(
-                            MaterialPageRoute(
-                              builder: (ctx) =>
-                                  SkillDetailScreen(initialSkill: skill),
-                            ),
-                          )
-                          .then((_) => _loadDashboardData());
-                    },
-                    onProjectTap: (project) {
-                      Navigator.of(context)
-                          .push(
-                            MaterialPageRoute(
-                              builder: (ctx) =>
-                                  ProjectDetailScreen(initialProject: project),
-                            ),
-                          )
-                          .then((_) => _loadDashboardData());
-                    },
-                    onViewAll: () =>
-                        widget.onNavigateTab?.call(1), // Skills tab
-                  ),
-                  const SizedBox(height: 20),
-
-                  // F. AI Career Development Section
-                  _buildAiCareerDevelopmentSection(),
-                  const SizedBox(height: 20),
-
-                  // G. Placement Preparation Modules
-                  PlacementPrepModulesSection(
-                    onOpenPlacementHub: () =>
-                        widget.onNavigateTab?.call(4), // Placement tab
-                    onRefresh: _loadDashboardData,
-                  ),
-                  const SizedBox(height: 20),
-
-                  // Interview Preparation Progress Card
-                  InterviewPrepProgressCard(
-                    lastInterview: _lastMockInterview,
-                    totalSessions: _mockInterviewsCount,
-                    onStartMockInterview: () {
-                      Navigator.of(context)
-                          .push(
-                            MaterialPageRoute(
-                              builder: (ctx) => const MockInterviewSetupScreen(),
-                            ),
-                          )
-                          .then((_) => _loadDashboardData());
-                    },
-                    onBrowseQuestions: () {
-                      Navigator.of(context)
-                          .push(
-                            MaterialPageRoute(
-                              builder: (ctx) => const InterviewPrepScreen(),
-                            ),
-                          )
-                          .then((_) => _loadDashboardData());
-                    },
-                  ),
-                  const SizedBox(height: 20),
-
-                  // G. Recent Tasks & Upcoming Deadlines
-                  SectionHeader(
-                    title: 'Upcoming Deadlines',
-                    actionText: 'View All Tasks',
-                    onAction: () => widget.onNavigateTab?.call(3), // Tasks tab
-                  ),
-                  UpcomingDeadlinesList(
-                    tasks: _upcomingDeadlines,
-                    onTaskTap: (task) => widget.onNavigateTab?.call(3),
-                  ),
-                  const SizedBox(height: 20),
-
-                  // Recent Projects Showcase
-                  SectionHeader(
-                    title: 'Recent Projects',
-                    actionText: 'View Portfolio',
-                    onAction: () =>
-                        widget.onNavigateTab?.call(2), // Portfolio tab
-                  ),
-                  RecentProjectsList(
-                    projects: _recentProjects,
-                    onProjectTap: (project) {
-                      Navigator.of(context)
-                          .push(
-                            MaterialPageRoute(
-                              builder: (ctx) =>
-                                  ProjectDetailScreen(initialProject: project),
-                            ),
-                          )
-                          .then((_) => _loadDashboardData());
-                    },
-                  ),
-                  const SizedBox(height: 20),
-
-                  // Recent Verified Certificates
-                  SectionHeader(
-                    title: 'Recent Certificates',
-                    actionText: 'View All',
-                    onAction: _openCertificatesScreen,
-                  ),
-                  RecentCertificatesList(
-                    certificates: _recentCertificates,
-                    onCertificateTap: (cert) => _openCertificatesScreen(),
-                    onAddTap: _openAddCertificateDialog,
-                  ),
+                  // 5. Progressive Disclosure Section for Deep Metrics & Roadmaps
+                  _buildProgressiveDisclosureSection(ongoingSkills, ongoingProjects),
                 ],
               ),
             ),
@@ -1270,7 +1000,7 @@ class DashboardScreenState extends State<DashboardScreen> {
             icon: Icons.checklist_rtl_rounded,
             label: '$_pendingTasksCount Due',
             color: const Color(0xFF8B5CF6),
-            onTap: () => widget.onNavigateTab?.call(3), // Tasks tab
+            onTap: () => widget.onNavigateTab?.call(2), // Tasks tab
           ),
           const SizedBox(width: 8),
           _buildQuickMetricChip(
@@ -1291,7 +1021,7 @@ class DashboardScreenState extends State<DashboardScreen> {
             icon: Icons.school_rounded,
             label: _upcomingInterview != null ? 'Interview Active' : 'Placement Prep',
             color: const Color(0xFF10B981),
-            onTap: () => widget.onNavigateTab?.call(4), // Placement tab
+            onTap: () => widget.onNavigateTab?.call(3), // Placement tab
           ),
           const SizedBox(width: 8),
           _buildQuickMetricChip(
@@ -1302,6 +1032,759 @@ class DashboardScreenState extends State<DashboardScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildPrimaryActionHero() {
+    final todayPending = _allTasks.where((t) => t.isToday && !t.isCompleted).toList();
+    final overdueTasks = _allTasks.where((t) => t.isOverdue && !t.isCompleted).toList();
+    final isOverdueFocus = overdueTasks.isNotEmpty;
+    final topTask = isOverdueFocus
+        ? overdueTasks.first
+        : (todayPending.isNotEmpty ? todayPending.first : null);
+
+    if (topTask != null) {
+      final isOverdue = topTask.isOverdue;
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: isOverdue
+                ? const [Color(0xFFFEF2F2), Color(0xFFFEE2E2)]
+                : const [Color(0xFFEDE9FE), Color(0xFFF5F3FF)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: isOverdue ? const Color(0xFFFCA5A5) : AppColors.border,
+            width: 1.2,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: (isOverdue ? AppColors.error : AppColors.primaryPurple)
+                  .withValues(alpha: 0.08),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: (isOverdue ? AppColors.error : AppColors.primaryPurple)
+                        .withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isOverdue
+                            ? Icons.warning_amber_rounded
+                            : Icons.bolt_rounded,
+                        size: 13,
+                        color: isOverdue ? AppColors.error : AppColors.primaryPurple,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        isOverdue ? 'ACTION REQUIRED' : 'TOP DAILY FOCUS',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: isOverdue
+                              ? AppColors.error
+                              : AppColors.primaryPurple,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  DateFormatter.relativeDueString(topTask.dueDate),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: isOverdue ? AppColors.error : AppColors.secondaryText,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                InkWell(
+                  onTap: () => _toggleTaskComplete(topTask),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: isOverdue
+                            ? AppColors.error
+                            : AppColors.primaryPurple,
+                        width: 2,
+                      ),
+                    ),
+                    child: const Icon(Icons.check,
+                        size: 16, color: Colors.transparent),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        topTask.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primaryText,
+                        ),
+                      ),
+                      if (topTask.description != null &&
+                          topTask.description!.isNotEmpty)
+                        Text(
+                          topTask.description!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.secondaryText,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ElevatedButton.icon(
+                  onPressed: () => _openFocusTimer(),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isOverdue
+                        ? AppColors.error
+                        : AppColors.primaryPurple,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 8),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  icon: const Icon(Icons.timer_outlined, size: 14),
+                  label: const Text('Focus', style: TextStyle(fontSize: 11.5)),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFFEDE9FE), Color(0xFFF5F3FF)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.border, width: 1.2),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primaryPurple.withValues(alpha: 0.08),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: AppColors.primaryPurple.withValues(alpha: 0.15),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.task_alt_rounded,
+              color: AppColors.primaryPurple,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'All Caught Up for Today! 🚀',
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.primaryText,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  _activeAiRoadmap != null
+                      ? 'Continue active roadmap: ${_activeAiRoadmap!.targetRole}'
+                      : 'Practice mock interview questions or add a project.',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.secondaryText,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              if (_activeAiRoadmap != null) {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (ctx) =>
+                        AiRoadmapScreen(initialRole: _activeAiRoadmap!.targetRole),
+                  ),
+                );
+              } else {
+                widget.onNavigateTab?.call(3); // Placement
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primaryPurple,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              elevation: 0,
+            ),
+            child: const Text('Continue', style: TextStyle(fontSize: 11.5)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTodayTasksCard() {
+    final todayTasks = _allTasks.where((t) => t.isToday).toList();
+    final pendingCount = todayTasks.where((t) => !t.isCompleted).length;
+
+    return CustomCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.checklist_rtl_rounded,
+                      color: AppColors.primaryPurple, size: 20),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Today\'s Tasks ($pendingCount pending)',
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.primaryText,
+                    ),
+                  ),
+                ],
+              ),
+              InkWell(
+                onTap: () => widget.onNavigateTab?.call(2), // Tasks tab
+                child: const Text(
+                  'View All →',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.primaryPurple,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (todayTasks.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(
+                children: [
+                  const Icon(Icons.info_outline_rounded,
+                      size: 16, color: AppColors.mutedText),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'No tasks scheduled for today. Tap "+ Add Task" to plan.',
+                      style: TextStyle(fontSize: 12, color: AppColors.mutedText),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: _quickAddTask,
+                    icon: const Icon(Icons.add, size: 14),
+                    label: const Text('Add Task', style: TextStyle(fontSize: 11)),
+                  ),
+                ],
+              ),
+            )
+          else ...[
+            for (final task in todayTasks.take(4))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    InkWell(
+                      onTap: () => _toggleTaskComplete(task),
+                      child: Icon(
+                        task.isCompleted
+                            ? Icons.check_circle_rounded
+                            : Icons.radio_button_unchecked_rounded,
+                        size: 20,
+                        color: task.isCompleted
+                            ? AppColors.success
+                            : AppColors.primaryPurple,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        task.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: task.isCompleted
+                              ? AppColors.mutedText
+                              : AppColors.primaryText,
+                          decoration: task.isCompleted
+                              ? TextDecoration.lineThrough
+                              : null,
+                        ),
+                      ),
+                    ),
+                    if (task.dueTime != null && task.dueTime!.isNotEmpty)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceVariant,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          task.dueTime!,
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            color: AppColors.secondaryText,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPlanAndToolsHub() {
+    final tools = [
+      (
+        'Daily Planner',
+        Icons.calendar_view_day_rounded,
+        const Color(0xFF6366F1),
+        _openDailyPlanner,
+      ),
+      (
+        'Calendar',
+        Icons.calendar_month_rounded,
+        const Color(0xFF0EA5E9),
+        _openCalendar,
+      ),
+      (
+        'Habits',
+        Icons.track_changes_rounded,
+        const Color(0xFF10B981),
+        _openHabitTracker,
+      ),
+      (
+        'Focus Timer',
+        Icons.timer_outlined,
+        const Color(0xFFF59E0B),
+        _openFocusTimer,
+      ),
+      (
+        'Portfolio',
+        Icons.folder_special_rounded,
+        const Color(0xFF8B5CF6),
+        _openPortfolioScreen,
+      ),
+      (
+        'ATS Resume',
+        Icons.description_rounded,
+        const Color(0xFFEC4899),
+        _quickGenerateResume,
+      ),
+      (
+        'Study Notes',
+        Icons.edit_note_rounded,
+        const Color(0xFF06B6D4),
+        () => _openNotesPlanner(),
+      ),
+      (
+        'Analytics',
+        Icons.pie_chart_rounded,
+        const Color(0xFF3B82F6),
+        _openProductivityAnalytics,
+      ),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Plan & Productivity Hub',
+          style: TextStyle(
+            color: AppColors.primaryText,
+            fontSize: 15,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 10),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: tools.length,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 4,
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 10,
+            childAspectRatio: 0.95,
+          ),
+          itemBuilder: (context, index) {
+            final tool = tools[index];
+            return InkWell(
+              onTap: tool.$4,
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: AppColors.cardBackground,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.border, width: 1),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.primaryPurple.withValues(alpha: 0.03),
+                      blurRadius: 4,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: tool.$3.withValues(alpha: 0.12),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(tool.$2, color: tool.$3, size: 20),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      tool.$1,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primaryText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildProgressiveDisclosureSection(
+    List<Skill> ongoingSkills,
+    List<Project> ongoingProjects,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        InkWell(
+          onTap: () => setState(() => _showDeepMetrics = !_showDeepMetrics),
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: AppColors.cardBackground,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.border, width: 1.2),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  _showDeepMetrics
+                      ? Icons.insights_rounded
+                      : Icons.analytics_outlined,
+                  size: 20,
+                  color: AppColors.primaryPurple,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _showDeepMetrics
+                            ? 'Detailed Career & Placement Analytics'
+                            : 'Explore Deep Metrics & Placement Tracks',
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primaryText,
+                        ),
+                      ),
+                      Text(
+                        _showDeepMetrics
+                            ? 'Tap to collapse secondary modules'
+                            : 'Skills breakdown, placement modules, roadmaps & certificates (${_metrics.overallPercentage.toInt()}% ready)',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.secondaryText,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  _showDeepMetrics
+                      ? Icons.keyboard_arrow_up_rounded
+                      : Icons.keyboard_arrow_down_rounded,
+                  color: AppColors.primaryPurple,
+                  size: 24,
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (_showDeepMetrics) ...[
+          const SizedBox(height: 16),
+          // Overall Progress Card
+          OverallProgressCard(
+            metrics: _metrics,
+            skillsCompleted: _completedSkillsCount,
+            projectsCompleted: _completedProjectsCount,
+            onTap: () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute(
+                    builder: (ctx) => const AnalyticsScreen()),
+              );
+              _loadDashboardData();
+            },
+          ),
+          const SizedBox(height: 18),
+
+          // Preparation Metrics Grid
+          const Text(
+            'Preparation Metrics',
+            style: TextStyle(
+              color: AppColors.primaryText,
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 10),
+          MetricSummaryGrid(
+            skillsCount: _skillsCount,
+            certsCount: _certsCount,
+            projectsCount: _projectsCount,
+            pendingTasksCount: _pendingTasksCount,
+            completedTasksCount: _completedTasksCount,
+            placementProgress: _metrics.placementPercentage,
+            onNavigateTab: (tabIdx) {
+              if (tabIdx == 4) {
+                widget.onNavigateTab?.call(3);
+              } else if (tabIdx == 3) {
+                widget.onNavigateTab?.call(2);
+              } else if (tabIdx == 2) {
+                _openPortfolioScreen();
+              } else {
+                widget.onNavigateTab?.call(tabIdx);
+              }
+            },
+            onCertificatesTap: _openCertificatesScreen,
+          ),
+          const SizedBox(height: 20),
+
+          // Weekly Learning Activity
+          WeeklyActivityCard(
+            tasks: _allTasks,
+            skills: _allSkills,
+            projects: _allProjects,
+            activeDates: _savedActiveDates,
+            onNavigateTab: widget.onNavigateTab,
+            onTap: () {
+              Navigator.of(context)
+                  .push(
+                    MaterialPageRoute(
+                      builder: (ctx) => WeeklyPlansScreen(
+                        initialTasks: _allTasks,
+                        initialSkills: _allSkills,
+                        initialProjects: _allProjects,
+                        activeDates: _savedActiveDates,
+                        initialDayIndex: -1,
+                        onNavigateTab: widget.onNavigateTab,
+                      ),
+                    ),
+                  )
+                  .then((_) => _loadDashboardData());
+            },
+            onDayTap: (dayIdx) {
+              Navigator.of(context)
+                  .push(
+                    MaterialPageRoute(
+                      builder: (ctx) => WeeklyPlansScreen(
+                        initialTasks: _allTasks,
+                        initialSkills: _allSkills,
+                        initialProjects: _allProjects,
+                        activeDates: _savedActiveDates,
+                        initialDayIndex: dayIdx,
+                        onNavigateTab: widget.onNavigateTab,
+                      ),
+                    ),
+                  )
+                  .then((_) => _loadDashboardData());
+            },
+          ),
+          const SizedBox(height: 20),
+
+          // Continue Learning Section
+          ContinueLearningSection(
+            ongoingSkills: ongoingSkills,
+            ongoingProjects: ongoingProjects,
+            onSkillTap: (skill) {
+              Navigator.of(context)
+                  .push(
+                    MaterialPageRoute(
+                      builder: (ctx) =>
+                          SkillDetailScreen(initialSkill: skill),
+                    ),
+                  )
+                  .then((_) => _loadDashboardData());
+            },
+            onProjectTap: (project) {
+              Navigator.of(context)
+                  .push(
+                    MaterialPageRoute(
+                      builder: (ctx) =>
+                          ProjectDetailScreen(initialProject: project),
+                    ),
+                  )
+                  .then((_) => _loadDashboardData());
+            },
+            onViewAll: () =>
+                widget.onNavigateTab?.call(1), // Skills tab
+          ),
+          const SizedBox(height: 20),
+
+          // AI Career Development Section
+          _buildAiCareerDevelopmentSection(),
+          const SizedBox(height: 20),
+
+          // Placement Preparation Modules
+          PlacementPrepModulesSection(
+            onOpenPlacementHub: () =>
+                widget.onNavigateTab?.call(3), // Placement tab
+            onRefresh: _loadDashboardData,
+          ),
+          const SizedBox(height: 20),
+
+          // Interview Preparation Progress Card
+          InterviewPrepProgressCard(
+            lastInterview: _lastMockInterview,
+            totalSessions: _mockInterviewsCount,
+            onStartMockInterview: () {
+              Navigator.of(context)
+                  .push(
+                    MaterialPageRoute(
+                      builder: (ctx) => const MockInterviewSetupScreen(),
+                    ),
+                  )
+                  .then((_) => _loadDashboardData());
+            },
+            onBrowseQuestions: () {
+              Navigator.of(context)
+                  .push(
+                    MaterialPageRoute(
+                      builder: (ctx) => const InterviewPrepScreen(),
+                    ),
+                  )
+                  .then((_) => _loadDashboardData());
+            },
+          ),
+          const SizedBox(height: 20),
+
+          // Recent Projects Showcase
+          SectionHeader(
+            title: 'Recent Projects',
+            actionText: 'View Portfolio',
+            onAction: _openPortfolioScreen,
+          ),
+          RecentProjectsList(
+            projects: _recentProjects,
+            onProjectTap: (project) {
+              Navigator.of(context)
+                  .push(
+                    MaterialPageRoute(
+                      builder: (ctx) =>
+                          ProjectDetailScreen(initialProject: project),
+                    ),
+                  )
+                  .then((_) => _loadDashboardData());
+            },
+          ),
+          const SizedBox(height: 20),
+
+          // Recent Verified Certificates
+          SectionHeader(
+            title: 'Recent Certificates',
+            actionText: 'View All',
+            onAction: _openCertificatesScreen,
+          ),
+          RecentCertificatesList(
+            certificates: _recentCertificates,
+            onCertificateTap: (cert) => _openCertificatesScreen(),
+            onAddTap: _openAddCertificateDialog,
+          ),
+        ],
+      ],
     );
   }
 
