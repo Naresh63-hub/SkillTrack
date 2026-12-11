@@ -326,8 +326,9 @@ class SkillsScreenState extends State<SkillsScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton(
-        backgroundColor: AppColors.brightAccent,
+        backgroundColor: AppColors.primaryPurple,
         foregroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         onPressed: _addSkill,
         tooltip: 'Add Skill',
         child: const Icon(Icons.add),

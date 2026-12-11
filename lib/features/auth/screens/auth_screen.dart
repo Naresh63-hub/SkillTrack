@@ -29,17 +29,36 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _isLoading = false;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
+  bool _hasNavigated = false;
   StreamSubscription<AuthState>? _authSubscription;
 
   @override
   void initState() {
     super.initState();
     _authSubscription =
-        SupabaseAuthService.instance.onAuthStateChange?.listen((data) {
+        SupabaseAuthService.instance.onAuthStateChange?.listen((data) async {
       if (data.event == AuthChangeEvent.signedIn && mounted) {
-        _navigateAfterAuth();
+        await SupabaseAuthService.instance.markLoggedInLocally(
+          email: data.session?.user.email,
+        );
+        if (mounted) {
+          await _navigateAfterAuth();
+        }
       }
     });
+
+    // Handle OAuth / persisted session already present when AuthScreen mounts
+    if (SupabaseAuthService.instance.isAuthenticated) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        await SupabaseAuthService.instance.markLoggedInLocally(
+          email: SupabaseAuthService.instance.currentUser?.email,
+        );
+        if (mounted) {
+          await _navigateAfterAuth();
+        }
+      });
+    }
   }
 
   @override
@@ -130,6 +149,9 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _navigateAfterAuth() async {
+    if (_hasNavigated) return;
+    _hasNavigated = true;
+
     final profile = await ProfileRepository().getProfile();
     if (!mounted) return;
 

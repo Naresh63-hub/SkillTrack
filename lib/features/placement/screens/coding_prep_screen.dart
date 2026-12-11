@@ -220,8 +220,9 @@ class _CodingPrepScreenState extends State<CodingPrepScreen> {
           ? AppBar(title: const Text('Coding Practice (DSA)'))
           : null,
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: AppColors.brightAccent,
+        backgroundColor: AppColors.primaryPurple,
         foregroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         icon: const Icon(Icons.add, size: 20),
         label: const Text('Add DSA Topic'),
         onPressed: _addTopic,

@@ -40,5 +40,26 @@ void main() {
       expect(authService.currentSession, isNull);
       expect(authService.isAuthenticated, isFalse);
     });
+
+    test(
+        'SupabaseAuthService persists local login flag and clears it on signOut',
+        () async {
+      final authService = SupabaseAuthService.instance;
+
+      expect(await authService.isLoggedInLocally(), isFalse);
+
+      await authService.markLoggedInLocally(email: 'student@skilltrack.dev');
+      expect(await authService.isLoggedInLocally(), isTrue);
+      expect(await authService.isGuestMode(), isFalse);
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('has_onboarded'), isTrue);
+      expect(prefs.getString('last_signed_in_email'), 'student@skilltrack.dev');
+
+      await authService.signOut();
+      expect(await authService.isLoggedInLocally(), isFalse);
+      expect(await authService.isGuestMode(), isFalse);
+      expect(prefs.getString('last_signed_in_email'), isNull);
+    });
   });
 }

@@ -56,6 +56,7 @@ class TasksScreenState extends State<TasksScreen>
   bool _isSelectionMode = false;
   final Set<int> _selectedTaskIds = {};
   int _unreadNotifications = 0;
+  bool _targetsExpanded = true;
 
   @override
   void initState() {
@@ -702,11 +703,6 @@ class TasksScreenState extends State<TasksScreen>
             ),
           ] else ...[
             IconButton(
-              icon: const Icon(Icons.repeat_rounded, size: 21),
-              tooltip: 'Recurring Tasks Rules',
-              onPressed: _openRecurringTasksSheet,
-            ),
-            IconButton(
               icon: const Icon(Icons.timer_outlined, size: 21),
               tooltip: 'Pomodoro Focus Timer',
               onPressed: () => _startFocusTimer(),
@@ -815,6 +811,7 @@ class TasksScreenState extends State<TasksScreen>
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: AppColors.primaryPurple,
         foregroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         onPressed: _addTask,
         icon: const Icon(Icons.add),
         label: const Text(
@@ -838,19 +835,49 @@ class TasksScreenState extends State<TasksScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Learning Targets Carousel
+                    // 1-Tap Quick Task Bar (High above the fold for fast capture)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                      child: _buildQuickTaskBar(),
+                    ),
+
+                    // Learning Targets Carousel (Compact & Collapsible)
                     if (_learningGoals.isNotEmpty || _tabController.index == 0) ...[
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text(
-                              'Daily & Weekly Targets',
-                              style: TextStyle(
-                                color: AppColors.primaryText,
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
+                            InkWell(
+                              onTap: () => setState(
+                                  () => _targetsExpanded = !_targetsExpanded),
+                              borderRadius: BorderRadius.circular(8),
+                              child: Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 4),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      _learningGoals.isEmpty
+                                          ? 'Daily & Weekly Targets'
+                                          : 'Targets (${_learningGoals.length})',
+                                      style: const TextStyle(
+                                        color: AppColors.primaryText,
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Icon(
+                                      _targetsExpanded
+                                          ? Icons.keyboard_arrow_up_rounded
+                                          : Icons.keyboard_arrow_down_rounded,
+                                      size: 18,
+                                      color: AppColors.mutedText,
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                             TextButton.icon(
@@ -867,58 +894,57 @@ class TasksScreenState extends State<TasksScreen>
                           ],
                         ),
                       ),
-                      if (_learningGoals.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: CustomCard(
-                            padding: const EdgeInsets.all(16),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.lightbulb_outline,
-                                    color: AppColors.secondaryAccent, size: 22),
-                                const SizedBox(width: 12),
-                                const Expanded(
-                                  child: Text(
-                                    'Set targets like "Solve 5 DSA problems" or "Study OS for 1 hour".',
-                                    style: TextStyle(
-                                        color: AppColors.secondaryText,
-                                        fontSize: 12.5),
+                      if (_targetsExpanded) ...[
+                        if (_learningGoals.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: CustomCard(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 14, vertical: 10),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.lightbulb_outline,
+                                      color: AppColors.primaryPurple, size: 20),
+                                  const SizedBox(width: 10),
+                                  const Expanded(
+                                    child: Text(
+                                      'Set targets like "Solve 5 DSA problems".',
+                                      style: TextStyle(
+                                          color: AppColors.secondaryText,
+                                          fontSize: 12),
+                                    ),
                                   ),
-                                ),
-                                ElevatedButton(
-                                  onPressed: _addGoal,
-                                  style: ElevatedButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 10, vertical: 8),
+                                  ElevatedButton(
+                                    onPressed: _addGoal,
+                                    style: ElevatedButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 10, vertical: 6),
+                                      minimumSize: Size.zero,
+                                    ),
+                                    child: const Text('Set Goal',
+                                        style: TextStyle(fontSize: 11)),
                                   ),
-                                  child: const Text('Set Goal',
-                                      style: TextStyle(fontSize: 11)),
-                                ),
-                              ],
+                                ],
+                              ),
+                            ),
+                          )
+                        else
+                          SizedBox(
+                            height: 120,
+                            child: ListView.builder(
+                              scrollDirection: Axis.horizontal,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 16),
+                              itemCount: _learningGoals.length,
+                              itemBuilder: (context, index) {
+                                final goal = _learningGoals[index];
+                                return _buildGoalCard(goal);
+                              },
                             ),
                           ),
-                        )
-                      else
-                        SizedBox(
-                          height: 120,
-                          child: ListView.builder(
-                            scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            itemCount: _learningGoals.length,
-                            itemBuilder: (context, index) {
-                              final goal = _learningGoals[index];
-                              return _buildGoalCard(goal);
-                            },
-                          ),
-                        ),
-                      const SizedBox(height: 12),
+                        const SizedBox(height: 8),
+                      ],
                     ],
-
-                    // 1-Tap Quick Task Bar
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                      child: _buildQuickTaskBar(),
-                    ),
 
                     // Search Bar
                     Padding(

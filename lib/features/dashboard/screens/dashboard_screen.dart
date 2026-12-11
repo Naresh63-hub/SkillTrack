@@ -702,22 +702,18 @@ class DashboardScreenState extends State<DashboardScreen> {
             tooltip: 'Milestones & Celebration',
             onPressed: () => CelebrationDialog.show(context),
           ),
-          IconButton(
-            icon: const Icon(Icons.person_outline_rounded, size: 22),
-            tooltip: 'Profile',
-            onPressed: () async {
-              await Navigator.of(context).push(
-                MaterialPageRoute(builder: (ctx) => const ProfileScreen()),
-              );
-              _loadDashboardData();
-            },
-          ),
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert_rounded, size: 22),
             tooltip: 'More options',
             color: AppColors.secondaryCard,
             onSelected: (value) async {
               switch (value) {
+                case 'profile':
+                  await Navigator.of(context).push(
+                    MaterialPageRoute(builder: (ctx) => const ProfileScreen()),
+                  );
+                  _loadDashboardData();
+                  break;
                 case 'notif_center':
                   _openNotificationCenter();
                   break;
@@ -742,6 +738,19 @@ class DashboardScreenState extends State<DashboardScreen> {
               }
             },
             itemBuilder: (context) => [
+              const PopupMenuItem(
+                value: 'profile',
+                child: Row(
+                  children: [
+                    Icon(Icons.person_outline_rounded,
+                        size: 18, color: AppColors.primaryPurple),
+                    SizedBox(width: 10),
+                    Text('Profile & Settings',
+                        style: TextStyle(
+                            color: AppColors.primaryText, fontSize: 13.5)),
+                  ],
+                ),
+              ),
               const PopupMenuItem(
                 value: 'notif_center',
                 child: Row(
@@ -850,7 +859,6 @@ class DashboardScreenState extends State<DashboardScreen> {
                     },
                     onRoleTap: () => _showTargetRoleSelector(p),
                     onStreakTap: _showStreakInfoDialog,
-                    onNotificationTap: _showNotificationsSheet,
                   ),
                   const SizedBox(height: 14),
 

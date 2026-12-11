@@ -74,6 +74,8 @@ class AppTheme {
         backgroundColor: AppColors.cardBackground,
         modalBackgroundColor: AppColors.cardBackground,
         surfaceTintColor: Colors.transparent,
+        showDragHandle: true,
+        dragHandleColor: AppColors.border,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
           side: BorderSide(color: AppColors.border, width: 1),
@@ -452,6 +454,8 @@ class AppTheme {
         backgroundColor: Color(0xFF1C1722),
         modalBackgroundColor: Color(0xFF1C1722),
         surfaceTintColor: Colors.transparent,
+        showDragHandle: true,
+        dragHandleColor: Color(0xFF493653),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
           side: BorderSide(color: Color(0xFF493653), width: 1),

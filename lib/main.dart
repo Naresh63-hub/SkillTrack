@@ -21,25 +21,23 @@ void main() async {
     databaseFactory = databaseFactoryFfiWebNoWebWorker;
   }
 
-  // Fast parallel initialization with short network timeout so app startup is never stalled
+  // Parallel initialization with a safe non-throwing timeout so persisted sessions restore cleanly
   Widget? fastHome;
   try {
-    final results = await Future.wait([
-      if (SupabaseConfig.isConfigured)
-        Supabase.initialize(
+    Future<void> initSupabaseSafe() async {
+      if (!SupabaseConfig.isConfigured) return;
+      try {
+        await Supabase.initialize(
           url: SupabaseConfig.url,
           anonKey: SupabaseConfig.anonKey,
-        ).timeout(
-          const Duration(milliseconds: 300),
-          onTimeout: () {
-            debugPrint(
-                'Supabase init fast-path timeout: continuing in background');
-            return Supabase.instance;
-          },
-        ).catchError((e) {
-          debugPrint('Supabase initialization notice: $e');
-          return Supabase.instance;
-        }),
+        ).timeout(const Duration(milliseconds: 1800));
+      } catch (e) {
+        debugPrint('Supabase initialization notice: $e');
+      }
+    }
+
+    final results = await Future.wait([
+      initSupabaseSafe(),
       NotificationService.instance.init().then((_) {
         NotificationService.instance.requestPermissions().catchError((_) => false);
       }).catchError((_) {}),
@@ -67,18 +65,29 @@ void main() async {
       final hasValidProfile = profile.name.trim().isNotEmpty;
       final isGuest = prefs.getBool('is_guest_mode') ?? false;
       final isAuth = SupabaseAuthService.instance.isAuthenticated;
+      final hasLocalFlag = prefs.containsKey('is_logged_in_locally');
+      final isLoggedInLocally = prefs.getBool('is_logged_in_locally') ?? false;
 
-      // Direct Instant Resume: If the student is already an active user,
-      // mount MainNavigationShell immediately on frame 1 without showing SplashScreen.
-      if (hasOnboarded && (hasValidProfile || isGuest || isAuth)) {
-        if (hasValidProfile) {
-          final savedTab = prefs.getInt('last_active_tab_index') ?? 0;
-          final savedRoute = prefs.getString('last_active_route');
-          fastHome = MainNavigationShell(
-            initialIndex: savedTab,
-            initialRoute: savedRoute,
-          );
-        }
+      if (isAuth) {
+        await SupabaseAuthService.instance.markLoggedInLocally(
+          email: SupabaseAuthService.instance.currentUser?.email,
+        );
+      }
+
+      // Preserve existing users who already set up a profile prior to the local flag,
+      // while strictly respecting explicit sign-out (where is_logged_in_locally == false).
+      final hasActiveSession = isAuth ||
+          isGuest ||
+          isLoggedInLocally ||
+          (!hasLocalFlag && hasOnboarded && hasValidProfile);
+
+      if (hasValidProfile && hasActiveSession) {
+        final savedTab = prefs.getInt('last_active_tab_index') ?? 0;
+        final savedRoute = prefs.getString('last_active_route');
+        fastHome = MainNavigationShell(
+          initialIndex: savedTab,
+          initialRoute: savedRoute,
+        );
       }
     }
   } catch (e) {

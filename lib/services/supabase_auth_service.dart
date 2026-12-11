@@ -8,6 +8,9 @@ class SupabaseAuthService {
   SupabaseAuthService._internal();
 
   static const String _guestModeKey = 'is_guest_mode';
+  static const String _loggedInKey = 'is_logged_in_locally';
+  static const String _onboardedKey = 'has_onboarded';
+  static const String _userEmailKey = 'last_signed_in_email';
 
   SupabaseClient? get _client {
     try {
@@ -42,11 +45,38 @@ class SupabaseAuthService {
     }
   }
 
+  /// Checks whether the user previously signed in and has not signed out
+  Future<bool> isLoggedInLocally() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(_loggedInKey) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Persists local authenticated session state so offline restarts or slow
+  /// session refreshes do not bounce an active user back to the login screen.
+  Future<void> markLoggedInLocally({String? email}) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_loggedInKey, true);
+      await prefs.setBool(_guestModeKey, false);
+      await prefs.setBool(_onboardedKey, true);
+      if (email != null && email.trim().isNotEmpty) {
+        await prefs.setString(_userEmailKey, email.trim());
+      }
+    } catch (_) {}
+  }
+
   /// Sets or clears guest mode status
   Future<void> setGuestMode(bool enabled) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_guestModeKey, enabled);
+      if (enabled) {
+        await prefs.setBool(_onboardedKey, true);
+      }
     } catch (_) {}
   }
 
@@ -70,8 +100,11 @@ class SupabaseAuthService {
           : null,
     );
 
-    // If signup is successful, exit guest mode
-    await setGuestMode(false);
+    if (response.session != null) {
+      await markLoggedInLocally(email: response.user?.email ?? email);
+    } else {
+      await setGuestMode(false);
+    }
     return response;
   }
 
@@ -90,8 +123,7 @@ class SupabaseAuthService {
       password: password,
     );
 
-    // If login is successful, exit guest mode
-    await setGuestMode(false);
+    await markLoggedInLocally(email: response.user?.email ?? email);
     return response;
   }
 
@@ -140,6 +172,11 @@ class SupabaseAuthService {
     } catch (e) {
       debugPrint('Supabase sign out notice: $e');
     }
-    await setGuestMode(false);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_loggedInKey, false);
+      await prefs.setBool(_guestModeKey, false);
+      await prefs.remove(_userEmailKey);
+    } catch (_) {}
   }
 }

@@ -145,8 +145,9 @@ class ProjectsScreenState extends State<ProjectsScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton(
-        backgroundColor: AppColors.brightAccent,
+        backgroundColor: AppColors.primaryPurple,
         foregroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         onPressed: _addProject,
         tooltip: 'New Project',
         child: const Icon(Icons.add),
@@ -368,9 +369,9 @@ class ProjectsScreenState extends State<ProjectsScreen> {
                   child: Text(
                     tech,
                     style: const TextStyle(
-                      color: AppColors.secondaryAccent,
+                      color: AppColors.primaryPurple,
                       fontSize: 10.5,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 );

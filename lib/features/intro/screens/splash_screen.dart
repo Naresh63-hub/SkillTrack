@@ -65,11 +65,24 @@ class _SplashScreenState extends State<SplashScreen>
     final authService = SupabaseAuthService.instance;
     final isAuth = authService.isAuthenticated;
     final isGuest = prefs.getBool('is_guest_mode') ?? false;
+    final hasLocalFlag = prefs.containsKey('is_logged_in_locally');
+    final isLoggedInLocally = prefs.getBool('is_logged_in_locally') ?? false;
+
+    if (isAuth) {
+      await authService.markLoggedInLocally(
+        email: authService.currentUser?.email,
+      );
+    }
+
+    final hasActiveSession = isAuth ||
+        isGuest ||
+        isLoggedInLocally ||
+        (!hasLocalFlag && hasOnboarded && hasValidProfile);
 
     if (!mounted) return;
 
     Widget target;
-    if (isAuth || isGuest) {
+    if (hasActiveSession) {
       if (hasValidProfile) {
         target = MainNavigationShell(
           initialIndex: savedTab,
