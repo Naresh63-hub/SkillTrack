@@ -34,6 +34,7 @@ class CloudSyncService {
   bool _initialized = false;
   bool _isSyncing = false;
   bool _pendingSyncAfterCurrent = false;
+  DateTime? _lastSyncCompletedAt;
 
   SupabaseClient? get _client {
     try {
@@ -73,10 +74,16 @@ class CloudSyncService {
     });
 
     if (SupabaseAuthService.instance.isAuthenticated) {
-      subscribeRealtime();
-      syncAll();
+      // Defer initial realtime + cloud sync slightly so startup UI & DB queries finish uncontended.
+      Future.delayed(const Duration(milliseconds: 500), () {
+        if (!_initialized) return;
+        subscribeRealtime();
+        syncAll();
+      });
     } else {
-      _refreshPendingCount();
+      Future.delayed(const Duration(milliseconds: 400), () {
+        if (_initialized) _refreshPendingCount();
+      });
     }
   }
 
@@ -190,12 +197,23 @@ class CloudSyncService {
     }
   }
 
+  /// Lightweight sync helper for lifecycle resume events so quick app switches
+  /// do not hammer SQLite and network repeatedly.
+  Future<bool> syncIfStale({Duration minInterval = const Duration(seconds: 25)}) async {
+    final last = _lastSyncCompletedAt;
+    if (last != null && DateTime.now().difference(last) < minInterval) {
+      final pending = await getPendingOutboxCount();
+      if (pending == 0) return true;
+    }
+    return syncAll();
+  }
+
   /// Runs a complete two-way sync:
   /// 1. Enqueues any pre-existing unsynced local rows
   /// 2. Pushes local outbox mutations to Supabase
   /// 3. Pulls remote deltas since `last_pulled_at`
   /// 4. Syncs daily focus / streak preferences
-  Future<bool> syncAll() async {
+  Future<bool> syncAll({bool forceBackfill = false}) async {
     final client = _client;
     final user = SupabaseAuthService.instance.currentUser;
     if (client == null || user == null) {
@@ -218,10 +236,11 @@ class CloudSyncService {
     );
 
     try {
-      await _dbHelper.enqueueAllUnsyncedRows();
+      await _dbHelper.enqueueAllUnsyncedRows(force: forceBackfill);
       await pushPreferences();
       await pushPendingChanges(fromSyncAll: true);
       await pullRemoteChanges(fromSyncAll: true);
+      _lastSyncCompletedAt = DateTime.now();
 
       final pending = await getPendingOutboxCount();
       SyncEventBus.instance.updateStatus(

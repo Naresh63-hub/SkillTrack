@@ -1,3 +1,4 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import '../core/database/database_helper.dart';
 import '../models/student_profile.dart';
 import '../models/education.dart';
@@ -5,16 +6,27 @@ import '../models/achievement.dart';
 
 class ProfileRepository {
   final DatabaseHelper _dbHelper;
+  static const String _hasValidProfileKey = 'has_valid_profile';
 
   ProfileRepository({DatabaseHelper? dbHelper})
       : _dbHelper = dbHelper ?? DatabaseHelper.instance;
+
+  Future<void> _cacheValidProfileFlag(bool isValid) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_hasValidProfileKey, isValid);
+    } catch (_) {}
+  }
 
   Future<StudentProfile> getProfile() async {
     final db = await _dbHelper.database;
     final results = await db.query('student_profile', limit: 1);
     if (results.isNotEmpty) {
-      return StudentProfile.fromMap(results.first);
+      final profile = StudentProfile.fromMap(results.first);
+      _cacheValidProfileFlag(profile.name.trim().isNotEmpty);
+      return profile;
     }
+    _cacheValidProfileFlag(false);
     // Clean initial profile
     return StudentProfile(
       name: '',
@@ -32,9 +44,11 @@ class ProfileRepository {
   Future<int> saveProfile(StudentProfile profile) async {
     final db = await _dbHelper.database;
     final results = await db.query('student_profile', limit: 1);
+    final isValid = profile.name.trim().isNotEmpty;
     if (results.isEmpty) {
       final id = await db.insert('student_profile', profile.toMap());
       await _dbHelper.recordRowChanged('student_profile', id);
+      await _cacheValidProfileFlag(isValid);
       return id;
     } else {
       final existingId = results.first['id'] as int;
@@ -45,6 +59,7 @@ class ProfileRepository {
         whereArgs: [existingId],
       );
       await _dbHelper.recordRowChanged('student_profile', existingId);
+      await _cacheValidProfileFlag(isValid);
       return res;
     }
   }

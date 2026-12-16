@@ -48,17 +48,18 @@ class _SplashScreenState extends State<SplashScreen>
   Future<void> _fastBootAndNavigate() async {
     // Run all database, preferences, and auth checks concurrently
     final results = await Future.wait([
+      SupabaseAuthService.instance.ensureInitialized(),
       ProfileRepository().getProfile(),
       SharedPreferences.getInstance(),
       NavigationStateService.instance.getActiveTab(),
       NavigationStateService.instance.getActiveRoute(),
-      Future.delayed(const Duration(milliseconds: kIsWeb ? 200 : 350)),
+      Future.delayed(const Duration(milliseconds: kIsWeb ? 150 : 220)),
     ]);
 
-    final profile = results[0] as StudentProfile;
-    final prefs = results[1] as SharedPreferences;
-    final savedTab = results[2] as int;
-    final savedRoute = results[3] as String?;
+    final profile = results[1] as StudentProfile;
+    final prefs = results[2] as SharedPreferences;
+    final savedTab = results[3] as int;
+    final savedRoute = results[4] as String?;
 
     var hasValidProfile = profile.name.trim().isNotEmpty;
     final hasOnboarded = prefs.getBool('has_onboarded') ?? false;

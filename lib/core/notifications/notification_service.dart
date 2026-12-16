@@ -11,9 +11,25 @@ class NotificationService {
   final FlutterLocalNotificationsPlugin _notificationsPlugin =
       FlutterLocalNotificationsPlugin();
   bool _isInitialized = false;
+  Future<void>? _initFuture;
 
   Future<void> init() async {
     if (_isInitialized) return;
+    if (_initFuture != null) {
+      await _initFuture;
+      return;
+    }
+    _initFuture = _doInit().whenComplete(() {
+      _initFuture = null;
+    });
+    await _initFuture;
+  }
+
+  Future<void> _doInit() async {
+    if (_isInitialized) return;
+
+    // Yield briefly so timezone parsing does not stall first-frame rendering.
+    await Future<void>.delayed(Duration.zero);
 
     // 1. Initialize timezone database and set tz.local to device timezone offset
     try {

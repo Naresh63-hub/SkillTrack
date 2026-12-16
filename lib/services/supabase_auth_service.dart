@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../core/config/supabase_config.dart';
 
 class SupabaseAuthService {
   static final SupabaseAuthService instance = SupabaseAuthService._internal();
@@ -11,6 +12,29 @@ class SupabaseAuthService {
   static const String _loggedInKey = 'is_logged_in_locally';
   static const String _onboardedKey = 'has_onboarded';
   static const String _userEmailKey = 'last_signed_in_email';
+  static Future<void>? _initFuture;
+
+  /// Initializes Supabase once in a single-flight, non-throwing future with a
+  /// bounded timeout so startup and offline launches never stall.
+  Future<void> ensureInitialized({
+    Duration timeout = const Duration(milliseconds: 1800),
+  }) {
+    if (isReady || !SupabaseConfig.isConfigured) {
+      return Future.value();
+    }
+    _initFuture ??= () async {
+      try {
+        await Supabase.initialize(
+          url: SupabaseConfig.url,
+          anonKey: SupabaseConfig.anonKey,
+        ).timeout(timeout);
+      } catch (e) {
+        debugPrint('Supabase initialization notice: $e');
+        _initFuture = null;
+      }
+    }();
+    return _initFuture!;
+  }
 
   SupabaseClient? get _client {
     try {

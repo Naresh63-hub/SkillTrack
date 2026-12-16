@@ -1,11 +1,10 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app.dart';
-import 'core/config/supabase_config.dart';
 import 'core/notifications/notification_service.dart';
 import 'features/portfolio/screens/public_portfolio_screen.dart';
 import 'models/student_profile.dart';
@@ -22,67 +21,34 @@ void main() async {
     databaseFactory = databaseFactoryFfiWebNoWebWorker;
   }
 
-  // Parallel initialization with a safe non-throwing timeout so persisted sessions restore cleanly
+  // Fast-path launch using SharedPreferences so UI mounts within milliseconds
+  // instead of blocking on SQLite schema checks, timezone decompression, or network.
   Widget? fastHome;
   try {
-    Future<void> initSupabaseSafe() async {
-      if (!SupabaseConfig.isConfigured) return;
-      try {
-        await Supabase.initialize(
-          url: SupabaseConfig.url,
-          anonKey: SupabaseConfig.anonKey,
-        ).timeout(const Duration(milliseconds: 1800));
-      } catch (e) {
-        debugPrint('Supabase initialization notice: $e');
-      }
-    }
-
-    final results = await Future.wait([
-      initSupabaseSafe(),
-      NotificationService.instance.init().then((_) {
-        NotificationService.instance.requestPermissions().catchError((_) => false);
-      }).catchError((_) {}),
-      SharedPreferences.getInstance(),
-      ProfileRepository()
-          .getProfile()
-          .catchError((_) => StudentProfile(name: '')),
-      RecurringTaskRepository()
-          .generatePendingTasks()
-          .catchError((_) => 0),
-      TaskReminderService()
-          .processTriggeredReminders()
-          .catchError((_) {}),
-    ]);
-
-    final prefs = results[2] as SharedPreferences;
-    final profile = results[3] as StudentProfile;
-
-    // Check if app was launched via public student portfolio URL (e.g. /#/p/username or /p/username)
     final publicHandle = SkillTrackApp.extractPublicHandle(Uri.base);
     if (publicHandle != null && publicHandle.isNotEmpty) {
+      await SupabaseAuthService.instance.ensureInitialized();
       fastHome = PublicPortfolioScreen(handle: publicHandle);
     } else {
+      final prefs = await SharedPreferences.getInstance();
       final hasOnboarded = prefs.getBool('has_onboarded') ?? false;
-      final hasValidProfile = profile.name.trim().isNotEmpty;
       final isGuest = prefs.getBool('is_guest_mode') ?? false;
-      final isAuth = SupabaseAuthService.instance.isAuthenticated;
       final hasLocalFlag = prefs.containsKey('is_logged_in_locally');
       final isLoggedInLocally = prefs.getBool('is_logged_in_locally') ?? false;
 
-      if (isAuth) {
-        await SupabaseAuthService.instance.markLoggedInLocally(
-          email: SupabaseAuthService.instance.currentUser?.email,
-        );
+      final hasLocalSession =
+          isGuest || isLoggedInLocally || (!hasLocalFlag && hasOnboarded);
+
+      bool? hasValidProfile = prefs.getBool('has_valid_profile');
+      if (hasValidProfile == null && hasLocalSession) {
+        // One-time migration lookup for users updating from an earlier build.
+        final profile = await ProfileRepository()
+            .getProfile()
+            .catchError((_) => StudentProfile(name: ''));
+        hasValidProfile = profile.name.trim().isNotEmpty;
       }
 
-      // Preserve existing users who already set up a profile prior to the local flag,
-      // while strictly respecting explicit sign-out (where is_logged_in_locally == false).
-      final hasActiveSession = isAuth ||
-          isGuest ||
-          isLoggedInLocally ||
-          (!hasLocalFlag && hasOnboarded && hasValidProfile);
-
-      if (hasValidProfile && hasActiveSession) {
+      if (hasValidProfile == true && hasLocalSession) {
         final savedTab = prefs.getInt('last_active_tab_index') ?? 0;
         final savedRoute = prefs.getString('last_active_route');
         fastHome = MainNavigationShell(
@@ -95,7 +61,36 @@ void main() async {
     debugPrint('Startup fast-resume notice: $e');
   }
 
-  CloudSyncService.instance.initialize();
-
   runApp(SkillTrackApp(initialHome: fastHome));
+
+  // Run non-UI-blocking services after the first frame is painted.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(_initializeBackgroundServices());
+  });
+}
+
+Future<void> _initializeBackgroundServices() async {
+  unawaited(
+    SupabaseAuthService.instance.ensureInitialized().then((_) {
+      CloudSyncService.instance.initialize();
+    }),
+  );
+
+  // Let Dashboard & first frame settle before timezone DB parsing and maintenance work.
+  await Future<void>.delayed(const Duration(milliseconds: 350));
+
+  unawaited(
+    NotificationService.instance.init().then((_) async {
+      await NotificationService.instance
+          .requestPermissions()
+          .catchError((_) => false);
+    }).catchError((_) {}),
+  );
+
+  unawaited(
+    RecurringTaskRepository().generatePendingTasks().catchError((_) => 0),
+  );
+  unawaited(
+    TaskReminderService().processTriggeredReminders().catchError((_) {}),
+  );
 }

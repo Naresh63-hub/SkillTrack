@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_strings.dart';
@@ -267,6 +268,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (confirmed) {
       setState(() => _isProcessing = true);
       await DatabaseHelper.instance.clearAllData();
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool('has_valid_profile', false);
+      } catch (_) {}
       setState(() => _isProcessing = false);
 
       if (mounted) {
@@ -554,7 +559,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             TextButton.icon(
                               onPressed: syncInfo.state == SyncConnectionState.syncing
                                   ? null
-                                  : () => CloudSyncService.instance.syncAll(),
+                                  : () => CloudSyncService.instance
+                                      .syncAll(forceBackfill: true),
                               icon: const Icon(Icons.sync_rounded, size: 16),
                               label: const Text('Sync Now', style: TextStyle(fontSize: 12)),
                             ),

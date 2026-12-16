@@ -112,11 +112,13 @@ class _MainNavigationShellState extends State<MainNavigationShell>
   StreamSubscription<Set<String>>? _syncSub;
   Timer? _syncDebounce;
   final Set<String> _pendingChangedTables = {};
+  final Set<int> _activatedTabs = {};
 
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex.clamp(0, 3);
+    _activatedTabs.add(_currentIndex);
     WidgetsBinding.instance.addObserver(this);
     _checkRestoreState();
     _syncSub = SyncEventBus.instance.onTablesChanged.listen((tables) {
@@ -156,9 +158,11 @@ class _MainNavigationShellState extends State<MainNavigationShell>
   Future<void> _checkRestoreState() async {
     if (widget.initialIndex == 0) {
       final savedTab = await NavigationStateService.instance.getActiveTab();
-      if (mounted && savedTab != _currentIndex) {
+      final clamped = savedTab.clamp(0, 3);
+      if (mounted && clamped != _currentIndex) {
         setState(() {
-          _currentIndex = savedTab.clamp(0, 3);
+          _currentIndex = clamped;
+          _activatedTabs.add(clamped);
         });
       }
     }
@@ -201,7 +205,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
       NavigationStateService.instance.saveActiveTab(_currentIndex);
       NavigationStateService.instance.recordAppBackgrounded();
     } else if (state == AppLifecycleState.resumed) {
-      CloudSyncService.instance.syncAll();
+      CloudSyncService.instance.syncIfStale();
     }
   }
 
@@ -223,39 +227,53 @@ class _MainNavigationShellState extends State<MainNavigationShell>
       effectiveIndex = 2; // Tasks
     }
     final clamped = effectiveIndex.clamp(0, 3);
+    final wasAlreadyActivated = _activatedTabs.contains(clamped);
     setState(() {
       _currentIndex = clamped;
+      _activatedTabs.add(clamped);
     });
     NavigationStateService.instance.saveActiveTab(clamped);
+    if (!wasAlreadyActivated) {
+      // First activation triggers initState() cleanly without double-reloading.
+      return;
+    }
     if (clamped == 0) {
-      _dashboardKey.currentState?.reload();
+      _dashboardKey.currentState?.reload(silent: true);
     } else if (clamped == 1) {
-      _skillsKey.currentState?.reload();
+      _skillsKey.currentState?.reload(silent: true);
     } else if (clamped == 2) {
-      _tasksKey.currentState?.reload();
+      _tasksKey.currentState?.reload(silent: true);
     } else if (clamped == 3) {
-      _placementKey.currentState?.reload();
+      _placementKey.currentState?.reload(silent: true);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final destinations = [
-      DashboardScreen(
-        key: _dashboardKey,
-        onNavigateTab: (index) {
-          if (index == 4) {
-            _onTabSelected(3);
-          } else if (index == 3) {
-            _onTabSelected(2);
-          } else {
-            _onTabSelected(index);
-          }
-        },
-      ),
-      SkillsScreen(key: _skillsKey),
-      TasksScreen(key: _tasksKey),
-      PlacementScreen(key: _placementKey),
+      _activatedTabs.contains(0)
+          ? DashboardScreen(
+              key: _dashboardKey,
+              onNavigateTab: (index) {
+                if (index == 4) {
+                  _onTabSelected(3);
+                } else if (index == 3) {
+                  _onTabSelected(2);
+                } else {
+                  _onTabSelected(index);
+                }
+              },
+            )
+          : const SizedBox.shrink(),
+      _activatedTabs.contains(1)
+          ? SkillsScreen(key: _skillsKey)
+          : const SizedBox.shrink(),
+      _activatedTabs.contains(2)
+          ? TasksScreen(key: _tasksKey)
+          : const SizedBox.shrink(),
+      _activatedTabs.contains(3)
+          ? PlacementScreen(key: _placementKey)
+          : const SizedBox.shrink(),
     ];
 
     final isWide = MediaQuery.of(context).size.width >= 840;

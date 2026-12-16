@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/custom_card.dart';
 import '../../../core/utils/progress_calculator.dart';
+import '../../../models/interview_question.dart';
 import '../../../models/job_application.dart';
+import '../../../models/placement_topic.dart';
 import '../../../repositories/placement_repository.dart';
 import 'coding_prep_screen.dart';
 import 'core_cs_screen.dart';
@@ -67,11 +69,18 @@ class PlacementScreenState extends State<PlacementScreen>
   }
 
   Future<void> _loadMetrics() async {
-    final codingTopics = await _repository.getTopicsByTrack('Coding');
-    final coreCsTopics = await _repository.getTopicsByTrack('CoreCS');
-    final aptitudeTopics = await _repository.getTopicsByTrack('Aptitude');
-    final interviewQuestions = await _repository.getInterviewQuestions();
-    final applications = await _repository.getJobApplications();
+    final results = await Future.wait([
+      _repository.getTopicsByTrack('Coding'),
+      _repository.getTopicsByTrack('CoreCS'),
+      _repository.getTopicsByTrack('Aptitude'),
+      _repository.getInterviewQuestions(),
+      _repository.getJobApplications(),
+    ]);
+    final codingTopics = results[0] as List<PlacementTopic>;
+    final coreCsTopics = results[1] as List<PlacementTopic>;
+    final aptitudeTopics = results[2] as List<PlacementTopic>;
+    final interviewQuestions = results[3] as List<InterviewQuestion>;
+    final applications = results[4] as List<JobApplication>;
 
     final cScore = ProgressCalculator.calculateTopicTrackProgress(codingTopics);
     final csScore =

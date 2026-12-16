@@ -136,18 +136,40 @@ class DashboardScreenState extends State<DashboardScreen> {
       setState(() => _isLoading = true);
     }
 
-    final profile = await _profileRepo.getProfile();
-    final skills = await _skillsRepo.getAllSkills();
-    final projects = await _projectsRepo.getAllProjects();
-    final tasks = await _tasksRepo.getAllTasks();
-    final allCerts = await _certsRepo.getAllCertificates();
+    final results = await Future.wait([
+      _profileRepo.getProfile(),
+      _skillsRepo.getAllSkills(),
+      _projectsRepo.getAllProjects(),
+      _tasksRepo.getAllTasks(),
+      _certsRepo.getAllCertificates(),
+      _placementRepo.getJobApplications(),
+      _tasksRepo.getTaskCounts(),
+      _tasksRepo.getUpcomingDeadlines(limit: 3),
+      _projectsRepo.getRecentProjects(limit: 3),
+      _certsRepo.getRecentCertificates(limit: 3),
+      StreakCalculator.recordTodayActive()
+          .then((_) => StreakCalculator.getSavedActiveDates()),
+      AiRoadmapRepository().getActiveRoadmap(),
+      GithubRepository().getProfile(),
+      MockInterviewRepository().getAllInterviews(),
+      AppNotificationRepository().getUnreadCount(),
+    ]);
 
-    final applications = await _placementRepo.getJobApplications();
-
-    final taskCounts = await _tasksRepo.getTaskCounts();
-    final upcomingDeadlines = await _tasksRepo.getUpcomingDeadlines(limit: 3);
-    final recentProjects = await _projectsRepo.getRecentProjects(limit: 3);
-    final recentCertificates = await _certsRepo.getRecentCertificates(limit: 3);
+    final profile = results[0] as StudentProfile;
+    final skills = results[1] as List<Skill>;
+    final projects = results[2] as List<Project>;
+    final tasks = results[3] as List<TaskModel>;
+    final allCerts = results[4] as List<Certificate>;
+    final applications = results[5] as List<JobApplication>;
+    final taskCounts = results[6] as Map<String, int>;
+    final upcomingDeadlines = results[7] as List<TaskModel>;
+    final recentProjects = results[8] as List<Project>;
+    final recentCertificates = results[9] as List<Certificate>;
+    final savedActiveDates = results[10] as Set<DateTime>;
+    final activeAiRoadmap = results[11] as AiRoadmap?;
+    final githubProfile = results[12] as GithubProfile?;
+    final pastInterviews = results[13] as List<MockInterview>;
+    final unreadNotifs = results[14] as int;
 
     JobApplication? nextInterview;
     for (final app in applications) {
@@ -157,9 +179,6 @@ class DashboardScreenState extends State<DashboardScreen> {
       }
     }
 
-    await StreakCalculator.recordTodayActive();
-    final savedActiveDates = await StreakCalculator.getSavedActiveDates();
-
     final streak = StreakCalculator.calculateStreak(
       tasks: tasks,
       skills: skills,
@@ -167,11 +186,6 @@ class DashboardScreenState extends State<DashboardScreen> {
       certificates: allCerts,
       additionalDates: savedActiveDates,
     );
-
-    final activeAiRoadmap = await AiRoadmapRepository().getActiveRoadmap();
-    final githubProfile = await GithubRepository().getProfile();
-    final pastInterviews = await MockInterviewRepository().getAllInterviews();
-    final unreadNotifs = await AppNotificationRepository().getUnreadCount();
 
     if (mounted) {
       setState(() {

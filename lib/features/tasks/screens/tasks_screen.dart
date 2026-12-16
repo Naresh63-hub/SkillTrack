@@ -86,17 +86,23 @@ class TasksScreenState extends State<TasksScreen>
     if (!silent) {
       setState(() => _isLoading = true);
     }
-    await TaskReminderService().processTriggeredReminders();
-    final tasks = await _repository.getAllTasks(
-      category: _selectedCategory,
-      priority: _selectedPriority,
-      status: _selectedStatus,
-      searchQuery: _searchController.text,
-      sortBy: _sortBy,
-    );
-    final goals = await _repository.getLearningGoals();
-    final unread = await _notifRepo.getUnreadCount();
-    final recurring = await _recurringRepo.getAllRecurringTasks();
+    TaskReminderService().processTriggeredReminders().catchError((_) {});
+    final results = await Future.wait([
+      _repository.getAllTasks(
+        category: _selectedCategory,
+        priority: _selectedPriority,
+        status: _selectedStatus,
+        searchQuery: _searchController.text,
+        sortBy: _sortBy,
+      ),
+      _repository.getLearningGoals(),
+      _notifRepo.getUnreadCount(),
+      _recurringRepo.getAllRecurringTasks(),
+    ]);
+    final tasks = results[0] as List<TaskModel>;
+    final goals = results[1] as List<LearningGoal>;
+    final unread = results[2] as int;
+    final recurring = results[3] as List<RecurringTask>;
 
     if (mounted) {
       setState(() {

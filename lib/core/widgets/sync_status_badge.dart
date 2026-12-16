@@ -76,7 +76,7 @@ class SyncStatusBadge extends StatelessWidget {
               );
               return;
             }
-            CloudSyncService.instance.syncAll();
+            CloudSyncService.instance.syncAll(forceBackfill: true);
           },
           borderRadius: BorderRadius.circular(20),
           child: Container(

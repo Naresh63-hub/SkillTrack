@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._internal();
   static Database? _database;
+  static Future<Database>? _initializingDb;
   static const Uuid _uuid = Uuid();
 
   /// Optional callback registered by CloudSyncService to trigger background push
@@ -83,48 +84,96 @@ class DatabaseHelper {
 
   Future<Database> get database async {
     if (_database != null) return _database!;
-    _database = await _initDatabase();
+    _initializingDb ??= _initDatabase().whenComplete(() {
+      _initializingDb = null;
+    });
+    _database = await _initializingDb!;
     return _database!;
   }
 
   Future<Database> _initDatabase() async {
+    bool didCreateOrUpgrade = false;
+    late final Database db;
+
     if (kIsWeb) {
-      final db = await openDatabase(
+      db = await openDatabase(
         _dbName,
         version: _dbVersion,
-        onCreate: _onCreate,
-        onUpgrade: _onUpgrade,
+        onCreate: (db, version) async {
+          didCreateOrUpgrade = true;
+          await _onCreate(db, version);
+        },
+        onUpgrade: (db, oldVersion, newVersion) async {
+          didCreateOrUpgrade = true;
+          await _onUpgrade(db, oldVersion, newVersion);
+        },
       );
-      await _ensureV2Tables(db);
-      await _ensureV3Tables(db);
-      await _ensureV4Tables(db);
-      await _ensureV5Tables(db);
-      await _ensureV6SyncSchema(db);
-      return db;
+    } else {
+      final dbPath = await getDatabasesPath();
+      final path = p.join(dbPath, _dbName);
+
+      db = await openDatabase(
+        path,
+        version: _dbVersion,
+        onCreate: (db, version) async {
+          didCreateOrUpgrade = true;
+          await _onCreate(db, version);
+        },
+        onUpgrade: (db, oldVersion, newVersion) async {
+          didCreateOrUpgrade = true;
+          await _onUpgrade(db, oldVersion, newVersion);
+        },
+        onConfigure: (db) async {
+          await db.execute('PRAGMA foreign_keys = ON');
+          try {
+            await db.execute('PRAGMA journal_mode = WAL');
+            await db.execute('PRAGMA synchronous = NORMAL');
+            await db.execute('PRAGMA busy_timeout = 5000');
+          } catch (_) {}
+        },
+      );
     }
 
-    final dbPath = await getDatabasesPath();
-    final path = p.join(dbPath, _dbName);
+    await _ensureSchemaOnce(db, force: didCreateOrUpgrade);
+    return db;
+  }
 
-    final db = await openDatabase(
-      path,
-      version: _dbVersion,
-      onCreate: _onCreate,
-      onUpgrade: _onUpgrade,
-      onConfigure: (db) async {
-        await db.execute('PRAGMA foreign_keys = ON');
-        try {
-          await db.execute('PRAGMA journal_mode = WAL');
-          await db.execute('PRAGMA busy_timeout = 5000');
-        } catch (_) {}
-      },
-    );
+  /// Verifies idempotent schema migrations only once per DB version instead of
+  /// running 150+ DDL statements and full-table queries on every cold start.
+  Future<void> _ensureSchemaOnce(Database db, {bool force = false}) async {
+    const schemaKey = 'schema_version_verified';
+    final expectedVal = '$_dbVersion';
+
+    if (!force) {
+      try {
+        final rows = await db.query(
+          'sync_metadata',
+          columns: ['value'],
+          where: 'key = ?',
+          whereArgs: [schemaKey],
+          limit: 1,
+        );
+        if (rows.isNotEmpty && rows.first['value'] == expectedVal) {
+          return;
+        }
+      } catch (_) {
+        // sync_metadata does not exist yet — proceed with full verification.
+      }
+    }
+
     await _ensureV2Tables(db);
     await _ensureV3Tables(db);
     await _ensureV4Tables(db);
     await _ensureV5Tables(db);
     await _ensureV6SyncSchema(db);
-    return db;
+
+    try {
+      await db.insert(
+        'sync_metadata',
+        {'key': schemaKey, 'value': expectedVal},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    } catch (_) {}
   }
 
   Future<void> _onCreate(Database db, int version) async {
@@ -1040,8 +1089,24 @@ class DatabaseHelper {
 
   /// Queues every existing local row without a synced status so initial sign-in
   /// uploads any pre-existing offline records to the cloud.
-  Future<void> enqueueAllUnsyncedRows() async {
+  Future<void> enqueueAllUnsyncedRows({bool force = false}) async {
     final db = await database;
+    const backfillKey = 'initial_unsynced_backfill_done';
+    if (!force) {
+      try {
+        final meta = await db.query(
+          'sync_metadata',
+          columns: ['value'],
+          where: 'key = ?',
+          whereArgs: [backfillKey],
+          limit: 1,
+        );
+        if (meta.isNotEmpty && meta.first['value'] == '1') {
+          return;
+        }
+      } catch (_) {}
+    }
+
     final nowIso = DateTime.now().toUtc().toIso8601String();
     for (final table in syncedTables) {
       try {
@@ -1073,6 +1138,14 @@ class DatabaseHelper {
         }
       } catch (_) {}
     }
+
+    try {
+      await db.insert(
+        'sync_metadata',
+        {'key': backfillKey, 'value': '1'},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    } catch (_) {}
   }
 
   /// Clears all application data from the SQLite tables.
