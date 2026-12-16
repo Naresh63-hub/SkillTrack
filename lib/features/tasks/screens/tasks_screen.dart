@@ -22,7 +22,7 @@ import 'add_edit_goal_dialog.dart';
 import '../../focus/screens/pomodoro_timer_screen.dart';
 import '../../calendar/screens/interactive_calendar_screen.dart';
 import '../../notifications/screens/notification_center_screen.dart';
-import '../../analytics/screens/productivity_analytics_screen.dart';
+import '../../profile/screens/profile_screen.dart';
 
 class TasksScreen extends StatefulWidget {
   const TasksScreen({super.key});
@@ -536,14 +536,6 @@ class TasksScreenState extends State<TasksScreen>
     ).then((_) => _loadData());
   }
 
-  void _openProductivityAnalytics() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (ctx) => const ProductivityAnalyticsScreen(),
-      ),
-    );
-  }
-
   void _openRecurringTasksSheet() {
     showModalBottomSheet(
       context: context,
@@ -751,8 +743,10 @@ class TasksScreenState extends State<TasksScreen>
                   _toggleSelectionMode();
                 } else if (val == 'recurring') {
                   _openRecurringTasksSheet();
-                } else if (val == 'analytics') {
-                  _openProductivityAnalytics();
+                } else if (val == 'profile') {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (ctx) => const ProfileScreen()),
+                  );
                 }
               },
               itemBuilder: (ctx) => [
@@ -777,12 +771,12 @@ class TasksScreenState extends State<TasksScreen>
                   ),
                 ),
                 const PopupMenuItem(
-                  value: 'analytics',
+                  value: 'profile',
                   child: Row(
                     children: [
-                      Icon(Icons.bar_chart_rounded, size: 16),
+                      Icon(Icons.account_circle_outlined, size: 16),
                       SizedBox(width: 8),
-                      Text('Productivity Analytics'),
+                      Text('Profile & Settings'),
                     ],
                   ),
                 ),

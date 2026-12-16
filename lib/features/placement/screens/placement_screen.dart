@@ -12,6 +12,7 @@ import 'interview_prep_screen.dart';
 import 'job_applications_screen.dart';
 import '../../mock_interview/screens/mock_interview_setup_screen.dart';
 import '../../career_assistant/screens/career_assistant_screen.dart';
+import '../../profile/screens/profile_screen.dart';
 
 class PlacementScreen extends StatefulWidget {
   final int initialTabIndex;
@@ -152,6 +153,15 @@ class PlacementScreenState extends State<PlacementScreen>
                 MaterialPageRoute(
                   builder: (ctx) => const CareerAssistantScreen(),
                 ),
+              );
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.account_circle_outlined, size: 22),
+            tooltip: 'Profile & Settings',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (ctx) => const ProfileScreen()),
               );
             },
           ),

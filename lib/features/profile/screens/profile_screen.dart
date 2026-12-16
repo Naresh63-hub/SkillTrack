@@ -462,6 +462,64 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ] else ...[
                 // Read-only Display Mode
+                // Direct Settings & Preferences Card
+                CustomCard(
+                  onTap: () async {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute(
+                          builder: (context) => const SettingsScreen()),
+                    );
+                    _loadProfile();
+                  },
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color:
+                              AppColors.primaryPurple.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          Icons.settings_rounded,
+                          color: AppColors.primaryPurple,
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'App Settings & Preferences',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primaryText,
+                              ),
+                            ),
+                            SizedBox(height: 2),
+                            Text(
+                              'Notifications, Cloud Sync, AI Key, Backup & Account',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.secondaryText,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: AppColors.mutedText,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+
                 // Public Web Portfolio & Sharable Student Card
                 CustomCard(
                   padding: const EdgeInsets.all(16),

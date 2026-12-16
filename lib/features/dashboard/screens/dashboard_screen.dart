@@ -5,7 +5,6 @@ import '../../../core/widgets/custom_card.dart';
 import '../../../core/widgets/section_header.dart';
 import '../../../core/widgets/skilltrack_logo.dart';
 import '../../../core/widgets/sync_status_badge.dart';
-import '../../../core/utils/progress_calculator.dart';
 import '../../../models/student_profile.dart';
 import '../../../models/skill.dart';
 import '../../../models/project.dart';
@@ -17,8 +16,6 @@ import '../../../repositories/projects_repository.dart';
 import '../../../repositories/tasks_repository.dart';
 import '../../../repositories/certificates_repository.dart';
 import '../../../repositories/placement_repository.dart';
-import '../widgets/overall_progress_card.dart';
-import '../widgets/metric_summary_grid.dart';
 import '../widgets/recent_projects_list.dart';
 import '../widgets/weekly_activity_card.dart';
 import '../widgets/continue_learning_section.dart';
@@ -37,8 +34,8 @@ import '../../projects/screens/project_detail_screen.dart';
 import '../../projects/screens/projects_screen.dart';
 import '../../tasks/screens/add_edit_task_dialog.dart';
 import '../../resume/screens/resume_screen.dart';
-import '../../analytics/screens/analytics_screen.dart';
 import '../../profile/screens/profile_screen.dart';
+import '../../profile/screens/settings_screen.dart';
 import '../../skills/screens/career_roadmaps_screen.dart';
 import '../../../core/utils/streak_calculator.dart';
 import '../../../core/widgets/celebration_dialog.dart';
@@ -60,7 +57,6 @@ import '../../notifications/screens/notification_center_screen.dart';
 import '../../planner/screens/smart_daily_planner_screen.dart';
 import '../../focus/screens/pomodoro_timer_screen.dart';
 import '../../calendar/screens/interactive_calendar_screen.dart';
-import '../../analytics/screens/productivity_analytics_screen.dart';
 import '../../habits/screens/habit_tracker_screen.dart';
 import '../../../repositories/app_notification_repository.dart';
 
@@ -82,17 +78,10 @@ class DashboardScreenState extends State<DashboardScreen> {
   final PlacementRepository _placementRepo = PlacementRepository();
 
   StudentProfile? _profile;
-  ProgressMetrics _metrics = const ProgressMetrics();
   List<Skill> _allSkills = [];
   List<Project> _allProjects = [];
   List<TaskModel> _allTasks = [];
-  int _skillsCount = 0;
-  int _certsCount = 0;
-  int _projectsCount = 0;
-  int _completedSkillsCount = 0;
-  int _completedProjectsCount = 0;
   int _pendingTasksCount = 0;
-  int _completedTasksCount = 0;
   int _activeStreak = 0;
   Set<DateTime> _savedActiveDates = {};
   JobApplication? _upcomingInterview;
@@ -151,24 +140,9 @@ class DashboardScreenState extends State<DashboardScreen> {
     final skills = await _skillsRepo.getAllSkills();
     final projects = await _projectsRepo.getAllProjects();
     final tasks = await _tasksRepo.getAllTasks();
-    final certsCount = await _certsRepo.getCertificatesCount();
     final allCerts = await _certsRepo.getAllCertificates();
 
-    final codingTopics = await _placementRepo.getTopicsByTrack('Coding');
-    final coreCsTopics = await _placementRepo.getTopicsByTrack('CoreCS');
-    final aptitudeTopics = await _placementRepo.getTopicsByTrack('Aptitude');
-    final interviewQuestions = await _placementRepo.getInterviewQuestions();
     final applications = await _placementRepo.getJobApplications();
-
-    final allTopics = [...codingTopics, ...coreCsTopics, ...aptitudeTopics];
-
-    final metrics = ProgressCalculator.calculateAll(
-      skills: skills,
-      projects: projects,
-      tasks: tasks,
-      placementTopics: allTopics,
-      interviewQuestions: interviewQuestions,
-    );
 
     final taskCounts = await _tasksRepo.getTaskCounts();
     final upcomingDeadlines = await _tasksRepo.getUpcomingDeadlines(limit: 3);
@@ -194,11 +168,6 @@ class DashboardScreenState extends State<DashboardScreen> {
       additionalDates: savedActiveDates,
     );
 
-    final completedSkills =
-        skills.where((s) => s.progressPercentage >= 100).length;
-    final completedProjects =
-        projects.where((p) => p.status == 'Completed').length;
-
     final activeAiRoadmap = await AiRoadmapRepository().getActiveRoadmap();
     final githubProfile = await GithubRepository().getProfile();
     final pastInterviews = await MockInterviewRepository().getAllInterviews();
@@ -207,17 +176,10 @@ class DashboardScreenState extends State<DashboardScreen> {
     if (mounted) {
       setState(() {
         _profile = profile;
-        _metrics = metrics;
         _allSkills = skills;
         _allProjects = projects;
         _allTasks = tasks;
-        _skillsCount = skills.length;
-        _certsCount = certsCount;
-        _projectsCount = projects.length;
-        _completedSkillsCount = completedSkills;
-        _completedProjectsCount = completedProjects;
         _pendingTasksCount = taskCounts['pending'] ?? 0;
-        _completedTasksCount = taskCounts['completed'] ?? 0;
         _upcomingDeadlines = upcomingDeadlines;
         _recentProjects = recentProjects;
         _recentCertificates = recentCertificates;
@@ -283,14 +245,6 @@ class DashboardScreenState extends State<DashboardScreen> {
           ),
         )
         .then((_) => _loadDashboardData());
-  }
-
-  void _openProductivityAnalytics() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (ctx) => const ProductivityAnalyticsScreen(),
-      ),
-    );
   }
 
   void _showStreakInfoDialog() {
@@ -705,9 +659,14 @@ class DashboardScreenState extends State<DashboardScreen> {
             ],
           ),
           IconButton(
-            icon: const Icon(Icons.emoji_events_outlined, size: 22),
-            tooltip: 'Milestones & Celebration',
-            onPressed: () => CelebrationDialog.show(context),
+            icon: const Icon(Icons.account_circle_outlined, size: 23),
+            tooltip: 'Profile & Settings',
+            onPressed: () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute(builder: (ctx) => const ProfileScreen()),
+              );
+              _loadDashboardData();
+            },
           ),
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert_rounded, size: 22),
@@ -721,20 +680,20 @@ class DashboardScreenState extends State<DashboardScreen> {
                   );
                   _loadDashboardData();
                   break;
+                case 'settings':
+                  await Navigator.of(context).push(
+                    MaterialPageRoute(builder: (ctx) => const SettingsScreen()),
+                  );
+                  _loadDashboardData();
+                  break;
+                case 'milestones':
+                  CelebrationDialog.show(context);
+                  break;
                 case 'notif_center':
                   _openNotificationCenter();
                   break;
-                case 'productivity_analytics':
-                  _openProductivityAnalytics();
-                  break;
                 case 'notifications':
                   _showNotificationsSheet();
-                  break;
-                case 'analytics':
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                        builder: (ctx) => const AnalyticsScreen()),
-                  );
                   break;
                 case 'notes_planner':
                   _openNotesPlanner();
@@ -752,7 +711,33 @@ class DashboardScreenState extends State<DashboardScreen> {
                     Icon(Icons.person_outline_rounded,
                         size: 18, color: AppColors.primaryPurple),
                     SizedBox(width: 10),
-                    Text('Profile & Settings',
+                    Text('Student Profile',
+                        style: TextStyle(
+                            color: AppColors.primaryText, fontSize: 13.5)),
+                  ],
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'settings',
+                child: Row(
+                  children: [
+                    Icon(Icons.settings_outlined,
+                        size: 18, color: AppColors.primaryPurple),
+                    SizedBox(width: 10),
+                    Text('App Settings',
+                        style: TextStyle(
+                            color: AppColors.primaryText, fontSize: 13.5)),
+                  ],
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'milestones',
+                child: Row(
+                  children: [
+                    Icon(Icons.emoji_events_outlined,
+                        size: 18, color: Color(0xFFF59E0B)),
+                    SizedBox(width: 10),
+                    Text('Milestones & Celebration',
                         style: TextStyle(
                             color: AppColors.primaryText, fontSize: 13.5)),
                   ],
@@ -772,19 +757,6 @@ class DashboardScreenState extends State<DashboardScreen> {
                 ),
               ),
               const PopupMenuItem(
-                value: 'productivity_analytics',
-                child: Row(
-                  children: [
-                    Icon(Icons.pie_chart_rounded,
-                        size: 18, color: AppColors.brightAccent),
-                    SizedBox(width: 10),
-                    Text('Productivity Analytics',
-                        style: TextStyle(
-                            color: AppColors.primaryText, fontSize: 13.5)),
-                  ],
-                ),
-              ),
-              const PopupMenuItem(
                 value: 'notifications',
                 child: Row(
                   children: [
@@ -792,19 +764,6 @@ class DashboardScreenState extends State<DashboardScreen> {
                         size: 18, color: AppColors.lightPurple),
                     SizedBox(width: 10),
                     Text('Deadlines & Reminders',
-                        style: TextStyle(
-                            color: AppColors.primaryText, fontSize: 13.5)),
-                  ],
-                ),
-              ),
-              const PopupMenuItem(
-                value: 'analytics',
-                child: Row(
-                  children: [
-                    Icon(Icons.bar_chart_rounded,
-                        size: 18, color: AppColors.brightAccent),
-                    SizedBox(width: 10),
-                    Text('Career Analytics',
                         style: TextStyle(
                             color: AppColors.primaryText, fontSize: 13.5)),
                   ],
@@ -866,6 +825,13 @@ class DashboardScreenState extends State<DashboardScreen> {
                     },
                     onRoleTap: () => _showTargetRoleSelector(p),
                     onStreakTap: _showStreakInfoDialog,
+                    onSettingsTap: () async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute(
+                            builder: (ctx) => const SettingsScreen()),
+                      );
+                      _loadDashboardData();
+                    },
                   ),
                   const SizedBox(height: 14),
 
@@ -1037,13 +1003,6 @@ class DashboardScreenState extends State<DashboardScreen> {
             label: _upcomingInterview != null ? 'Interview Active' : 'Placement Prep',
             color: const Color(0xFF10B981),
             onTap: () => widget.onNavigateTab?.call(3), // Placement tab
-          ),
-          const SizedBox(width: 8),
-          _buildQuickMetricChip(
-            icon: Icons.code_rounded,
-            label: '$_skillsCount Skills',
-            color: const Color(0xFF0EA5E9),
-            onTap: () => widget.onNavigateTab?.call(1), // Skills tab
           ),
         ],
       ),
@@ -1464,10 +1423,10 @@ class DashboardScreenState extends State<DashboardScreen> {
         () => _openNotesPlanner(),
       ),
       (
-        'Analytics',
-        Icons.pie_chart_rounded,
+        'Roadmaps',
+        Icons.alt_route_rounded,
         const Color(0xFF3B82F6),
-        _openProductivityAnalytics,
+        _openRoadmaps,
       ),
     ];
 
@@ -1566,8 +1525,8 @@ class DashboardScreenState extends State<DashboardScreen> {
               children: [
                 Icon(
                   _showDeepMetrics
-                      ? Icons.insights_rounded
-                      : Icons.analytics_outlined,
+                      ? Icons.view_module_rounded
+                      : Icons.dashboard_customize_outlined,
                   size: 20,
                   color: AppColors.primaryPurple,
                 ),
@@ -1578,8 +1537,8 @@ class DashboardScreenState extends State<DashboardScreen> {
                     children: [
                       Text(
                         _showDeepMetrics
-                            ? 'Detailed Career & Placement Analytics'
-                            : 'Explore Deep Metrics & Placement Tracks',
+                            ? 'Learning, Placement & Portfolio'
+                            : 'Explore Learning, Placement & Portfolio',
                         style: const TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.bold,
@@ -1589,7 +1548,7 @@ class DashboardScreenState extends State<DashboardScreen> {
                       Text(
                         _showDeepMetrics
                             ? 'Tap to collapse secondary modules'
-                            : 'Skills breakdown, placement modules, roadmaps & certificates (${_metrics.overallPercentage.toInt()}% ready)',
+                            : 'Weekly activity, AI roadmaps, placement tracks, projects & certificates',
                         style: const TextStyle(
                           fontSize: 11,
                           color: AppColors.secondaryText,
@@ -1611,53 +1570,6 @@ class DashboardScreenState extends State<DashboardScreen> {
         ),
         if (_showDeepMetrics) ...[
           const SizedBox(height: 16),
-          // Overall Progress Card
-          OverallProgressCard(
-            metrics: _metrics,
-            skillsCompleted: _completedSkillsCount,
-            projectsCompleted: _completedProjectsCount,
-            onTap: () async {
-              await Navigator.of(context).push(
-                MaterialPageRoute(
-                    builder: (ctx) => const AnalyticsScreen()),
-              );
-              _loadDashboardData();
-            },
-          ),
-          const SizedBox(height: 18),
-
-          // Preparation Metrics Grid
-          const Text(
-            'Preparation Metrics',
-            style: TextStyle(
-              color: AppColors.primaryText,
-              fontSize: 15,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 10),
-          MetricSummaryGrid(
-            skillsCount: _skillsCount,
-            certsCount: _certsCount,
-            projectsCount: _projectsCount,
-            pendingTasksCount: _pendingTasksCount,
-            completedTasksCount: _completedTasksCount,
-            placementProgress: _metrics.placementPercentage,
-            onNavigateTab: (tabIdx) {
-              if (tabIdx == 4) {
-                widget.onNavigateTab?.call(3);
-              } else if (tabIdx == 3) {
-                widget.onNavigateTab?.call(2);
-              } else if (tabIdx == 2) {
-                _openPortfolioScreen();
-              } else {
-                widget.onNavigateTab?.call(tabIdx);
-              }
-            },
-            onCertificatesTap: _openCertificatesScreen,
-          ),
-          const SizedBox(height: 20),
-
           // Weekly Learning Activity
           WeeklyActivityCard(
             tasks: _allTasks,

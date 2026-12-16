@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:skilltrack/core/utils/date_formatter.dart';
+import 'package:skilltrack/features/dashboard/widgets/bento_profile_header.dart';
+import 'package:skilltrack/models/student_profile.dart';
 
 void main() {
   group('Navigation & Dashboard Simplification Tests', () {
@@ -71,7 +73,7 @@ void main() {
         'Portfolio',
         'ATS Resume',
         'Study Notes',
-        'Analytics',
+        'Roadmaps',
       ];
 
       await tester.pumpWidget(
@@ -134,6 +136,42 @@ void main() {
       await tester.tap(find.text('Upcoming (5)'));
       await tester.pumpAndSettle();
       expect(find.text('Upcoming Tasks List'), findsOneWidget);
+    });
+
+    testWidgets('BentoProfileHeader renders Profile avatar badge and Settings button',
+        (WidgetTester tester) async {
+      bool avatarTapped = false;
+      bool settingsTapped = false;
+
+      final profile = StudentProfile(
+        name: 'Naresh Kumar',
+        college: 'ABC Engineering College',
+        targetJobRole: 'Flutter Developer',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: BentoProfileHeader(
+              profile: profile,
+              streakDays: 5,
+              onAvatarTap: () => avatarTapped = true,
+              onSettingsTap: () => settingsTapped = true,
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byIcon(Icons.person_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.settings_outlined));
+      await tester.pump();
+      expect(settingsTapped, isTrue);
+
+      await tester.tap(find.text('N'));
+      await tester.pump();
+      expect(avatarTapped, isTrue);
     });
   });
 }

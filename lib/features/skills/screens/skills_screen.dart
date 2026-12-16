@@ -12,6 +12,7 @@ import 'add_edit_skill_dialog.dart';
 import 'skill_detail_screen.dart';
 import 'career_roadmaps_screen.dart';
 import '../../notes_planner/screens/notes_planner_hub_screen.dart';
+import '../../profile/screens/profile_screen.dart';
 
 class SkillsScreen extends StatefulWidget {
   const SkillsScreen({super.key});
@@ -146,6 +147,15 @@ class SkillsScreenState extends State<SkillsScreen> {
             icon: const Icon(Icons.alt_route_rounded, size: 22),
             tooltip: 'Role Roadmaps',
             onPressed: _openRoadmaps,
+          ),
+          IconButton(
+            icon: const Icon(Icons.account_circle_outlined, size: 22),
+            tooltip: 'Profile & Settings',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (context) => const ProfileScreen()),
+              );
+            },
           ),
           PopupMenuButton<String>(
             icon: const Icon(Icons.sort, size: 20),

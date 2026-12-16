@@ -398,11 +398,6 @@ class _WeeklyPlansScreenState extends State<WeeklyPlansScreen> {
                 label: '$totalEvents Scheduled',
                 color: AppColors.lightPurple,
               ),
-              _buildStatBadge(
-                icon: Icons.trending_up_rounded,
-                label: '${_skills.length} Skills',
-                color: Colors.amberAccent,
-              ),
               if (_projects.isNotEmpty)
                 _buildStatBadge(
                   icon: Icons.folder_outlined,

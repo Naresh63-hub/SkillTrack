@@ -10,6 +10,7 @@ class BentoProfileHeader extends StatefulWidget {
   final VoidCallback? onStreakTap;
   final VoidCallback? onRoleTap;
   final VoidCallback? onNotificationTap;
+  final VoidCallback? onSettingsTap;
 
   const BentoProfileHeader({
     super.key,
@@ -19,6 +20,7 @@ class BentoProfileHeader extends StatefulWidget {
     this.onStreakTap,
     this.onRoleTap,
     this.onNotificationTap,
+    this.onSettingsTap,
   });
 
   @override
@@ -86,38 +88,61 @@ class _BentoProfileHeaderState extends State<BentoProfileHeader>
         children: [
           Row(
             children: [
-              // Avatar
+              // Avatar with subtle Profile badge
               InkWell(
                 onTap: widget.onAvatarTap,
                 borderRadius: BorderRadius.circular(24),
-                child: Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF8B5CF6), Color(0xFF6D28D9)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.primaryPurple.withValues(alpha: 0.25),
-                        blurRadius: 8,
-                        offset: const Offset(0, 3),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF8B5CF6), Color(0xFF6D28D9)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color:
+                                AppColors.primaryPurple.withValues(alpha: 0.25),
+                            blurRadius: 8,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                  child: Center(
-                    child: Text(
-                      initial,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
+                      child: Center(
+                        child: Text(
+                          initial,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                    Positioned(
+                      right: -2,
+                      bottom: -2,
+                      child: Container(
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(
+                          color: AppColors.cardBackground,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: AppColors.border, width: 1),
+                        ),
+                        child: const Icon(
+                          Icons.person_rounded,
+                          size: 10,
+                          color: AppColors.primaryPurple,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(width: 12),
@@ -217,6 +242,32 @@ class _BentoProfileHeaderState extends State<BentoProfileHeader>
                   ),
                 ),
               ),
+              if (widget.onSettingsTap != null) ...[
+                const SizedBox(width: 6),
+                Tooltip(
+                  message: 'App Settings',
+                  child: InkWell(
+                    onTap: widget.onSettingsTap,
+                    borderRadius: BorderRadius.circular(20),
+                    child: Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: AppColors.secondaryCard,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppColors.border,
+                          width: 1,
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.settings_outlined,
+                        color: AppColors.primaryPurple,
+                        size: 17,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
               if (widget.onNotificationTap != null) ...[
                 const SizedBox(width: 6),
                 InkWell(
