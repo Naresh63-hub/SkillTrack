@@ -5,9 +5,12 @@ import '../../../core/widgets/custom_card.dart';
 import '../../../core/widgets/skilltrack_logo.dart';
 import '../../../models/student_profile.dart';
 import '../../../repositories/profile_repository.dart';
+import '../../../services/cloud_sync_service.dart';
 import '../../../services/roadmap_service.dart';
 import '../../../services/draft_service.dart';
+import '../../../services/supabase_auth_service.dart';
 import '../../../app.dart';
+import '../../auth/screens/auth_screen.dart';
 
 class StudentSetupScreen extends StatefulWidget {
   const StudentSetupScreen({super.key});
@@ -79,8 +82,21 @@ class _StudentSetupScreenState extends State<StudentSetupScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _prefillFromAuthUser();
     _restoreDraft();
     _setupAutoSaveListeners();
+  }
+
+  void _prefillFromAuthUser() {
+    final user = SupabaseAuthService.instance.currentUser;
+    if (user == null) return;
+    if (_emailController.text.trim().isEmpty && (user.email ?? '').isNotEmpty) {
+      _emailController.text = user.email!;
+    }
+    final metaName = user.userMetadata?['full_name']?.toString().trim() ?? '';
+    if (_nameController.text.trim().isEmpty && metaName.isNotEmpty) {
+      _nameController.text = metaName;
+    }
   }
 
   void _setupAutoSaveListeners() {
@@ -205,6 +221,10 @@ class _StudentSetupScreenState extends State<StudentSetupScreen>
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('has_onboarded', true);
       await prefs.setBool('has_setup_profile', true);
+
+      if (SupabaseAuthService.instance.isAuthenticated) {
+        CloudSyncService.instance.syncAll();
+      }
 
       if (!mounted) return;
 
@@ -700,6 +720,22 @@ class _StudentSetupScreenState extends State<StudentSetupScreen>
                   ),
                 ),
                 const SizedBox(height: 16),
+                if (!SupabaseAuthService.instance.isAuthenticated)
+                  TextButton.icon(
+                    onPressed: () async {
+                      await SupabaseAuthService.instance.setGuestMode(false);
+                      if (!context.mounted) return;
+                      Navigator.of(context).pushReplacement(
+                        MaterialPageRoute(builder: (_) => const AuthScreen()),
+                      );
+                    },
+                    icon: const Icon(Icons.login_rounded, size: 18),
+                    label: const Text(
+                      'Already have an account? Sign In',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                const SizedBox(height: 8),
               ],
             ),
           ),

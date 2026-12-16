@@ -6,6 +6,7 @@ import '../../../core/utils/validators.dart';
 import '../../../core/widgets/custom_card.dart';
 import '../../../core/widgets/skilltrack_logo.dart';
 import '../../../repositories/profile_repository.dart';
+import '../../../services/cloud_sync_service.dart';
 import '../../../services/supabase_auth_service.dart';
 import '../../../app.dart';
 import '../../intro/screens/student_setup_screen.dart';
@@ -151,6 +152,17 @@ class _AuthScreenState extends State<AuthScreen> {
   Future<void> _navigateAfterAuth() async {
     if (_hasNavigated) return;
     _hasNavigated = true;
+
+    if (mounted) {
+      setState(() => _isLoading = true);
+    }
+
+    // For existing accounts signing in on Web or a new device, pull their
+    // synced cloud profile BEFORE deciding between Dashboard and Setup.
+    if (SupabaseAuthService.instance.isAuthenticated) {
+      await CloudSyncService.instance.subscribeRealtime();
+      await CloudSyncService.instance.syncAll();
+    }
 
     final profile = await ProfileRepository().getProfile();
     if (!mounted) return;
@@ -667,9 +679,9 @@ class _AuthScreenState extends State<AuthScreen> {
 
                   const SizedBox(height: 16),
 
-                  // Continue as Guest Button (Safe offline fallback)
+                    // Continue as Guest Button (Safe offline fallback)
                   OutlinedButton.icon(
-                    onPressed: _continueAsGuest,
+                    onPressed: _isLoading ? null : _continueAsGuest,
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(double.infinity, 46),
                       shape: RoundedRectangleBorder(

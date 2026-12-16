@@ -7,6 +7,7 @@ import '../../../core/constants/app_strings.dart';
 import '../../../core/widgets/skilltrack_logo.dart';
 import '../../../models/student_profile.dart';
 import '../../../repositories/profile_repository.dart';
+import '../../../services/cloud_sync_service.dart';
 import '../../../services/supabase_auth_service.dart';
 import '../../../services/navigation_state_service.dart';
 import '../../../app.dart';
@@ -59,7 +60,7 @@ class _SplashScreenState extends State<SplashScreen>
     final savedTab = results[2] as int;
     final savedRoute = results[3] as String?;
 
-    final hasValidProfile = profile.name.trim().isNotEmpty;
+    var hasValidProfile = profile.name.trim().isNotEmpty;
     final hasOnboarded = prefs.getBool('has_onboarded') ?? false;
 
     final authService = SupabaseAuthService.instance;
@@ -72,6 +73,14 @@ class _SplashScreenState extends State<SplashScreen>
       await authService.markLoggedInLocally(
         email: authService.currentUser?.email,
       );
+      // If local DB has no profile yet (e.g. Web OAuth callback on existing account),
+      // pull cloud profile before choosing between Dashboard and StudentSetupScreen.
+      if (!hasValidProfile) {
+        await CloudSyncService.instance.subscribeRealtime();
+        await CloudSyncService.instance.syncAll();
+        final syncedProfile = await ProfileRepository().getProfile();
+        hasValidProfile = syncedProfile.name.trim().isNotEmpty;
+      }
     }
 
     final hasActiveSession = isAuth ||
@@ -82,18 +91,20 @@ class _SplashScreenState extends State<SplashScreen>
     if (!mounted) return;
 
     Widget target;
-    if (hasActiveSession) {
-      if (hasValidProfile) {
-        target = MainNavigationShell(
-          initialIndex: savedTab,
-          initialRoute: savedRoute,
-        );
-      } else {
-        target = const StudentSetupScreen();
-      }
-    } else if (!hasOnboarded) {
+    if (hasValidProfile && hasActiveSession) {
+      // Existing user with completed profile -> direct dashboard access
+      target = MainNavigationShell(
+        initialIndex: savedTab,
+        initialRoute: savedRoute,
+      );
+    } else if (isAuth) {
+      // Authenticated new user with no cloud/local profile yet -> initial setup
+      target = const StudentSetupScreen();
+    } else if (!kIsWeb && !hasOnboarded) {
+      // First-time mobile install -> onboarding slides -> AuthScreen
       target = const OnboardingScreen();
     } else {
+      // Web visitors & signed-out/incomplete visitors -> Sign In / Create Account first
       target = const AuthScreen();
     }
 
