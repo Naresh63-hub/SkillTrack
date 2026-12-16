@@ -4,6 +4,7 @@ import 'package:skilltrack/core/utils/portfolio_context_formatter.dart';
 import 'package:skilltrack/features/portfolio/models/portfolio_data.dart';
 import 'package:skilltrack/features/portfolio/screens/public_portfolio_screen.dart';
 import 'package:skilltrack/features/portfolio/widgets/student_card_share_sheet.dart';
+import 'package:skilltrack/features/projects/screens/add_edit_project_screen.dart';
 
 void main() {
   testWidgets('PublicPortfolioScreen renders student header, tabs, and action buttons',
@@ -103,5 +104,41 @@ void main() {
     final formatted = PortfolioContextFormatter.formatPortfolio(showcase);
     expect(formatted, contains('Priya Sharma'));
     expect(formatted, contains('# Project Portfolio'));
+  });
+
+  testWidgets('AddEditProjectScreen exposes selectable form text and AI JSON auto-fill',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: AddEditProjectScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SelectionArea), findsOneWidget);
+    expect(find.text('Copy Form Prompt'), findsOneWidget);
+    expect(find.text('Paste & Auto-Fill'), findsOneWidget);
+    expect(find.text('Select by Mouse'), findsOneWidget);
+
+    await tester.tap(find.text('Select by Mouse'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SelectableText), findsOneWidget);
+
+    final parsed = PortfolioContextFormatter.parseProjectFormImport('''
+```json
+{
+  "name": "AI Campus Assistant",
+  "shortDescription": "Smart placement prep assistant",
+  "category": "Artificial Intelligence and Machine Learning",
+  "status": "Completed",
+  "technologies": ["Flutter", "Supabase", "Gemini"],
+  "githubUrl": "https://github.com/student/ai-campus"
+}
+```
+''');
+    expect(parsed, isNotNull);
+    expect(parsed!['name'], 'AI Campus Assistant');
+    expect(parsed['status'], 'Completed');
+    expect(parsed['technologies'], ['Flutter', 'Supabase', 'Gemini']);
   });
 }

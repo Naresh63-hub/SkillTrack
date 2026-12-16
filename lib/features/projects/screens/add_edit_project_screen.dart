@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_strings.dart';
+import '../../../core/utils/portfolio_context_formatter.dart';
 import '../../../core/utils/validators.dart';
 import '../../../models/project.dart';
 import '../../../services/draft_service.dart';
@@ -37,6 +39,7 @@ class _AddEditProjectScreenState extends State<AddEditProjectScreen>
   DateTime? _startDate;
   DateTime? _completionDate;
   bool _draftRestored = false;
+  bool _showSelectableFormText = false;
 
   @override
   void initState() {
@@ -180,6 +183,175 @@ class _AddEditProjectScreenState extends State<AddEditProjectScreen>
     setState(() => _technologies.remove(tech));
   }
 
+  String _buildFormContextPrompt() {
+    return PortfolioContextFormatter.buildProjectFormPrompt(
+      name: _nameController.text.trim(),
+      shortDescription: _shortDescController.text.trim(),
+      category: _category,
+      status: _status,
+      technologies: _technologies,
+      startDate: _startDate?.toIso8601String().split('T').first,
+      completionDate: _completionDate?.toIso8601String().split('T').first,
+      githubUrl: _githubController.text.trim(),
+      vercelUrl: _vercelController.text.trim(),
+      renderUrl: _renderController.text.trim(),
+      liveDemoUrl: _demoController.text.trim(),
+      detailedDescription: _detailedDescController.text.trim(),
+      keyFeatures: _featuresController.text.trim(),
+      problemsSolved: _problemsController.text.trim(),
+      whatLearned: _learnedController.text.trim(),
+    );
+  }
+
+  Future<void> _copyFormContextForAi() async {
+    await Clipboard.setData(ClipboardData(text: _buildFormContextPrompt()));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+            'Form template copied! Paste into any AI, then use "Paste & Auto-Fill".'),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: AppColors.primaryPurple,
+      ),
+    );
+  }
+
+  Future<void> _openSmartPasteDialog() async {
+    final pasteController = TextEditingController();
+    // Pre-fill from clipboard if available on Web/Desktop/Mobile
+    try {
+      final clip = await Clipboard.getData(Clipboard.kTextPlain);
+      if (clip?.text != null && clip!.text!.trim().isNotEmpty) {
+        pasteController.text = clip.text!.trim();
+      }
+    } catch (_) {}
+
+    if (!mounted) return;
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.auto_awesome_rounded,
+                color: AppColors.primaryPurple, size: 22),
+            SizedBox(width: 8),
+            Expanded(child: Text('Paste AI Project Details')),
+          ],
+        ),
+        content: SizedBox(
+          width: 480,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Paste the JSON or "Key: Value" details returned by your AI agent to fill all fields automatically:',
+                style: TextStyle(fontSize: 12.5, color: AppColors.secondaryText),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: pasteController,
+                maxLines: 9,
+                style: const TextStyle(fontSize: 12.5, fontFamily: 'monospace'),
+                decoration: const InputDecoration(
+                  hintText: '{\n  "name": "...",\n  "shortDescription": "...",\n  ...\n}',
+                  alignLabelWithHint: true,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primaryPurple,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () {
+              final parsed = PortfolioContextFormatter.parseProjectFormImport(
+                pasteController.text,
+              );
+              if (parsed == null) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                        'Could not detect project fields. Paste JSON or Key: Value lines.'),
+                    backgroundColor: AppColors.error,
+                  ),
+                );
+                return;
+              }
+              _applyImportedFormFields(parsed);
+              Navigator.of(ctx).pop();
+            },
+            icon: const Icon(Icons.auto_fix_high_rounded, size: 16),
+            label: const Text('Auto-Fill Form'),
+          ),
+        ],
+      ),
+    );
+    pasteController.dispose();
+  }
+
+  void _applyImportedFormFields(Map<String, dynamic> parsed) {
+    setState(() {
+      if (parsed['name'] is String) _nameController.text = parsed['name'];
+      if (parsed['shortDescription'] is String) {
+        _shortDescController.text = parsed['shortDescription'];
+      }
+      if (parsed['category'] is String) _category = parsed['category'];
+      if (parsed['status'] is String) _status = parsed['status'];
+      if (parsed['technologies'] is List) {
+        _technologies = List<String>.from(parsed['technologies']);
+      }
+      if (parsed['startDate'] is String) {
+        final d = DateTime.tryParse(parsed['startDate']);
+        if (d != null) _startDate = d;
+      }
+      if (parsed['completionDate'] is String) {
+        final d = DateTime.tryParse(parsed['completionDate']);
+        if (d != null) _completionDate = d;
+      }
+      if (parsed['githubUrl'] is String) {
+        _githubController.text = parsed['githubUrl'];
+      }
+      if (parsed['vercelUrl'] is String) {
+        _vercelController.text = parsed['vercelUrl'];
+      }
+      if (parsed['renderUrl'] is String) {
+        _renderController.text = parsed['renderUrl'];
+      }
+      if (parsed['liveDemoUrl'] is String) {
+        _demoController.text = parsed['liveDemoUrl'];
+      }
+      if (parsed['detailedDescription'] is String) {
+        _detailedDescController.text = parsed['detailedDescription'];
+      }
+      if (parsed['keyFeatures'] is String) {
+        _featuresController.text = parsed['keyFeatures'];
+      }
+      if (parsed['problemsSolved'] is String) {
+        _problemsController.text = parsed['problemsSolved'];
+      }
+      if (parsed['whatLearned'] is String) {
+        _learnedController.text = parsed['whatLearned'];
+      }
+    });
+    _autoSaveDraft();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Form auto-filled from AI response!'),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: AppColors.success,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.project != null;
@@ -216,20 +388,139 @@ class _AddEditProjectScreenState extends State<AddEditProjectScreen>
         ),
         actions: [
           IconButton(
+            icon: const Icon(Icons.content_copy_rounded, size: 20),
+            tooltip: 'Copy AI Form Prompt',
+            onPressed: _copyFormContextForAi,
+          ),
+          IconButton(
+            icon: const Icon(Icons.auto_awesome_rounded,
+                size: 20, color: AppColors.primaryPurple),
+            tooltip: 'Paste AI Response & Auto-Fill',
+            onPressed: _openSmartPasteDialog,
+          ),
+          IconButton(
             icon: const Icon(Icons.check, color: AppColors.brightAccent),
             tooltip: 'Save',
             onPressed: _saveProject,
           ),
         ],
       ),
-      body: Form(
-        key: _formKey,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Project Name
+      body: SelectionArea(
+        child: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // AI Form Helper Card (Selectable by mouse + 1-click Copy / Paste Auto-Fill)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 14),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.secondaryCard.withValues(alpha: 0.7),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.auto_awesome_rounded,
+                              size: 16, color: AppColors.primaryPurple),
+                          const SizedBox(width: 6),
+                          const Expanded(
+                            child: Text(
+                              'AI Quick-Fill: Copy this page schema for any AI, then paste the reply back.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.primaryText,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: _copyFormContextForAi,
+                            icon: const Icon(Icons.content_copy_rounded, size: 15),
+                            label: const Text('Copy Form Prompt',
+                                style: TextStyle(fontSize: 12)),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 6),
+                              minimumSize: Size.zero,
+                              backgroundColor: AppColors.cardBackground,
+                            ),
+                          ),
+                          ElevatedButton.icon(
+                            onPressed: _openSmartPasteDialog,
+                            icon: const Icon(Icons.auto_fix_high_rounded, size: 15),
+                            label: const Text('Paste & Auto-Fill',
+                                style: TextStyle(fontSize: 12)),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primaryPurple,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 6),
+                              minimumSize: Size.zero,
+                            ),
+                          ),
+                          TextButton.icon(
+                            onPressed: () => setState(() =>
+                                _showSelectableFormText = !_showSelectableFormText),
+                            icon: Icon(
+                              _showSelectableFormText
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.text_fields_rounded,
+                              size: 15,
+                            ),
+                            label: Text(
+                              _showSelectableFormText
+                                  ? 'Hide Selectable Text'
+                                  : 'Select by Mouse',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 6),
+                              minimumSize: Size.zero,
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (_showSelectableFormText) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: AppColors.cardBackground,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: SelectableText(
+                            _buildFormContextPrompt(),
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontFamily: 'monospace',
+                              color: AppColors.primaryText,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+
+                // Project Name
               TextFormField(
                 controller: _nameController,
                 validator: (v) => Validators.requiredField(v, 'Project name'),
@@ -602,6 +893,7 @@ class _AddEditProjectScreenState extends State<AddEditProjectScreen>
             ],
           ),
         ),
+      ),
       ),
     );
   }
