@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/utils/portfolio_context_formatter.dart';
 import '../../../core/widgets/custom_card.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../../models/project.dart';
@@ -93,6 +94,19 @@ class _PublicPortfolioScreenState extends State<PublicPortfolioScreen>
     );
   }
 
+  void _copyPortfolioContext() {
+    if (_data == null) return;
+    final ctxText = PortfolioContextFormatter.formatPortfolio(_data!);
+    Clipboard.setData(ClipboardData(text: ctxText));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Full portfolio & projects context copied!'),
+        behavior: SnackBarBehavior.floating,
+        duration: Duration(seconds: 2),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
@@ -150,6 +164,11 @@ class _PublicPortfolioScreenState extends State<PublicPortfolioScreen>
         ),
         actions: [
           IconButton(
+            icon: const Icon(Icons.copy_all_rounded, size: 20),
+            tooltip: 'Copy Portfolio Context for AI',
+            onPressed: _copyPortfolioContext,
+          ),
+          IconButton(
             icon: const Icon(Icons.copy_rounded, size: 20),
             tooltip: 'Copy Public URL',
             onPressed: _copyPortfolioUrl,
@@ -162,7 +181,8 @@ class _PublicPortfolioScreenState extends State<PublicPortfolioScreen>
           const SizedBox(width: 6),
         ],
       ),
-      body: Center(
+      body: SelectionArea(
+        child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 960),
           child: NestedScrollView(
@@ -237,6 +257,7 @@ class _PublicPortfolioScreenState extends State<PublicPortfolioScreen>
               ],
             ),
           ),
+        ),
         ),
       ),
       bottomNavigationBar: Container(
@@ -599,6 +620,28 @@ class _PublicPortfolioScreenState extends State<PublicPortfolioScreen>
                         : AppColors.brightAccent,
                   ),
                 ),
+              ),
+              const SizedBox(width: 4),
+              IconButton(
+                icon: const Icon(Icons.content_copy_rounded,
+                    size: 16, color: AppColors.primaryPurple),
+                tooltip: 'Copy Project Context',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                onPressed: () {
+                  Clipboard.setData(
+                    ClipboardData(
+                      text: PortfolioContextFormatter.formatProject(project),
+                    ),
+                  );
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('${project.name} context copied!'),
+                      behavior: SnackBarBehavior.floating,
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
+                },
               ),
             ],
           ),

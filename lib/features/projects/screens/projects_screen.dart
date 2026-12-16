@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/utils/portfolio_context_formatter.dart';
 import '../../../core/widgets/custom_card.dart';
 import '../../../core/widgets/search_filter_bar.dart';
 import '../../../core/widgets/empty_state.dart';
@@ -137,12 +139,33 @@ class ProjectsScreenState extends State<ProjectsScreen> {
     }
   }
 
+  Future<void> _copyTextContext(String text, String label) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('$label copied to clipboard!'),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Project Portfolio'),
         actions: [
+          if (_projects.isNotEmpty)
+            IconButton(
+              icon: const Icon(Icons.copy_all_rounded, size: 22),
+              tooltip: 'Copy All Projects Context for AI',
+              onPressed: () => _copyTextContext(
+                PortfolioContextFormatter.formatProjectsList(_projects),
+                'All projects context',
+              ),
+            ),
           IconButton(
             icon: const Icon(Icons.badge_outlined, size: 22),
             tooltip: 'View Sharable Student Card / Web Portfolio',
@@ -165,8 +188,9 @@ class ProjectsScreenState extends State<ProjectsScreen> {
         tooltip: 'New Project',
         child: const Icon(Icons.add),
       ),
-      body: Column(
-        children: [
+      body: SelectionArea(
+        child: Column(
+          children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: SearchFilterBar(
@@ -218,6 +242,7 @@ class ProjectsScreenState extends State<ProjectsScreen> {
                       ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -318,13 +343,31 @@ class ProjectsScreenState extends State<ProjectsScreen> {
                 constraints: const BoxConstraints(),
                 color: AppColors.secondaryBackground,
                 onSelected: (action) {
-                  if (action == 'edit') {
+                  if (action == 'copy') {
+                    _copyTextContext(
+                      PortfolioContextFormatter.formatProject(project),
+                      '${project.name} context',
+                    );
+                  } else if (action == 'edit') {
                     _editProject(project);
                   } else if (action == 'delete') {
                     _deleteProject(project);
                   }
                 },
                 itemBuilder: (context) => [
+                  const PopupMenuItem(
+                    value: 'copy',
+                    child: Row(
+                      children: [
+                        Icon(Icons.content_copy_rounded,
+                            size: 16, color: AppColors.primaryPurple),
+                        SizedBox(width: 8),
+                        Text('Copy Project Context',
+                            style: TextStyle(
+                                color: AppColors.primaryText, fontSize: 13)),
+                      ],
+                    ),
+                  ),
                   const PopupMenuItem(
                     value: 'edit',
                     child: Row(
@@ -439,6 +482,17 @@ class ProjectsScreenState extends State<ProjectsScreen> {
               ),
               Row(
                 children: [
+                  IconButton(
+                    icon: const Icon(Icons.content_copy_rounded,
+                        size: 16, color: AppColors.primaryPurple),
+                    tooltip: 'Copy Project Context',
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    constraints: const BoxConstraints(),
+                    onPressed: () => _copyTextContext(
+                      PortfolioContextFormatter.formatProject(project),
+                      '${project.name} context',
+                    ),
+                  ),
                   if (project.githubUrl != null &&
                       project.githubUrl!.isNotEmpty)
                     IconButton(

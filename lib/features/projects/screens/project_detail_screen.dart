@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/custom_card.dart';
 import '../../../core/widgets/confirm_dialog.dart';
 import '../../../core/utils/date_formatter.dart';
+import '../../../core/utils/portfolio_context_formatter.dart';
 import '../../../models/project.dart';
 import '../../../models/task_model.dart';
 import '../../../repositories/projects_repository.dart';
@@ -137,6 +139,23 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
         title: Text(_project.name),
         actions: [
           IconButton(
+            icon: const Icon(Icons.content_copy_rounded, size: 20),
+            tooltip: 'Copy Project Context for AI',
+            onPressed: () async {
+              final ctxText = PortfolioContextFormatter.formatProject(_project);
+              await Clipboard.setData(ClipboardData(text: ctxText));
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('${_project.name} context copied!'),
+                    behavior: SnackBarBehavior.floating,
+                    duration: const Duration(seconds: 2),
+                  ),
+                );
+              }
+            },
+          ),
+          IconButton(
             icon: const Icon(Icons.edit, size: 20),
             tooltip: 'Edit Project',
             onPressed: _editProject,
@@ -149,7 +168,8 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
           ),
         ],
       ),
-      body: SingleChildScrollView(
+      body: SelectionArea(
+        child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -608,6 +628,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

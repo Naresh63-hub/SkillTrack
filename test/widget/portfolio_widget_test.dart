@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:skilltrack/core/utils/portfolio_context_formatter.dart';
 import 'package:skilltrack/features/portfolio/models/portfolio_data.dart';
 import 'package:skilltrack/features/portfolio/screens/public_portfolio_screen.dart';
 import 'package:skilltrack/features/portfolio/widgets/student_card_share_sheet.dart';
@@ -75,5 +76,32 @@ void main() {
     expect(find.text('LinkedIn'), findsOneWidget);
     expect(find.text('Twitter / X'), findsOneWidget);
     expect(find.text('Export PDF Card'), findsOneWidget);
+  });
+
+  testWidgets('PublicPortfolioScreen enables SelectionArea and formats AI context',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1200, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final showcase = PortfolioData.showcase(handle: 'priya-sharma');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PublicPortfolioScreen(
+          handle: 'priya-sharma',
+          initialData: showcase,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SelectionArea), findsOneWidget);
+    expect(find.byTooltip('Copy Portfolio Context for AI'), findsOneWidget);
+
+    final formatted = PortfolioContextFormatter.formatPortfolio(showcase);
+    expect(formatted, contains('Priya Sharma'));
+    expect(formatted, contains('# Project Portfolio'));
   });
 }

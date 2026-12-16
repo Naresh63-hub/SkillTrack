@@ -63,6 +63,11 @@ class SkillTrackApp extends StatelessWidget {
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: ThemeMode.light,
+      builder: (context, child) {
+        return SelectionArea(
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: homeWidget,
       onGenerateRoute: (settings) {
         if (settings.name != null && settings.name!.startsWith('/p/')) {
