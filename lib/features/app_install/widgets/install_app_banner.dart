@@ -127,8 +127,9 @@ class _InstallAppBannerState extends State<InstallAppBanner> {
                     ),
                     const SizedBox(width: 8),
                     InkWell(
-                      onTap: () =>
-                          AppInstallService.instance.downloadAndroidApk(),
+                      onTap: () => AppInstallService.instance.isNativeAndroid
+                          ? InstallAppDialog.show(context)
+                          : AppInstallService.instance.downloadAndroidApk(),
                       borderRadius: BorderRadius.circular(8),
                       child: Container(
                         padding: const EdgeInsets.symmetric(

@@ -633,6 +633,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     trailing:
                         Icon(Icons.palette, color: AppColors.primaryPurple),
                   ),
+                  const Divider(),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.system_update_rounded,
+                        color: AppColors.primaryPurple),
+                    title: const Text('App Updates & APK Installer',
+                        style: TextStyle(
+                            color: AppColors.primaryText, fontSize: 13.5)),
+                    subtitle: const Text(
+                        'Check GitHub Releases or download the Android APK',
+                        style: TextStyle(
+                            color: AppColors.mutedText, fontSize: 11)),
+                    trailing: const Icon(Icons.chevron_right_rounded,
+                        color: AppColors.mutedText),
+                    onTap: () => InstallAppDialog.show(context),
+                  ),
                 ],
               ),
             ),

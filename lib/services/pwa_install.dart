@@ -7,3 +7,7 @@ bool isPWAStandalone() => isPWAStandalonePlatform();
 /// Triggers the browser's native PWA installation prompt if available.
 /// Returns true if the prompt was successfully triggered.
 bool triggerPWAInstall() => triggerPWAInstallPlatform();
+
+/// Triggers a direct same-tab browser file download via an `<a download>` click.
+bool triggerWebFileDownload(String url, String fileName) =>
+    triggerWebFileDownloadPlatform(url, fileName);
