@@ -4,11 +4,13 @@ import '../../../models/certificate.dart';
 import '../../../models/github_models.dart';
 import '../../../models/achievement.dart';
 import '../../../models/education.dart';
+import '../../../models/student_profile.dart';
 import '../../../repositories/profile_repository.dart';
 import '../../../repositories/projects_repository.dart';
 import '../../../repositories/certificates_repository.dart';
 import '../../../repositories/skills_repository.dart';
 import '../../../repositories/github_repository.dart';
+import '../../../services/cloud_sync_service.dart';
 import '../models/portfolio_data.dart';
 
 class PortfolioRepository {
@@ -31,14 +33,56 @@ class PortfolioRepository {
         _githubRepo = githubRepo ?? GithubRepository();
 
   /// Loads portfolio data for the given handle or active user.
-  /// If local database has no student profile (e.g. anonymous visitor on Web),
-  /// a polished showcase portfolio tailored to the handle is returned.
+  /// Checks Supabase `public_portfolios` when opened via a public handle
+  /// without local records, then falls back to showcase data.
   Future<PortfolioData> loadPortfolio({String? handle}) async {
     try {
       final profile = await _profileRepo.getProfile();
 
       // Check if local profile exists and is populated
       final hasLocalData = profile.name.trim().isNotEmpty;
+
+      if (handle != null &&
+          handle.trim().isNotEmpty &&
+          (!hasLocalData ||
+              handle.trim().toLowerCase() !=
+                  profile.publicHandle.toLowerCase())) {
+        final cloudPayload =
+            await CloudSyncService.instance.fetchPublicPortfolio(handle);
+        if (cloudPayload != null && cloudPayload['profile'] is Map) {
+          final cloudProfile = StudentProfile.fromMap(
+            Map<String, dynamic>.from(cloudPayload['profile'] as Map),
+          );
+          final cloudSkills = ((cloudPayload['skills'] as List?) ?? [])
+              .map((e) => Skill.fromMap(Map<String, dynamic>.from(e as Map)))
+              .toList();
+          final cloudProjects = ((cloudPayload['projects'] as List?) ?? [])
+              .map((e) => Project.fromMap(Map<String, dynamic>.from(e as Map)))
+              .toList();
+          final cloudCerts = ((cloudPayload['certificates'] as List?) ?? [])
+              .map((e) =>
+                  Certificate.fromMap(Map<String, dynamic>.from(e as Map)))
+              .toList();
+          final cloudEdu = ((cloudPayload['education'] as List?) ?? [])
+              .map(
+                  (e) => Education.fromMap(Map<String, dynamic>.from(e as Map)))
+              .toList();
+          final cloudAch = ((cloudPayload['achievements'] as List?) ?? [])
+              .map((e) =>
+                  Achievement.fromMap(Map<String, dynamic>.from(e as Map)))
+              .toList();
+          return PortfolioData(
+            profile: cloudProfile,
+            skills: cloudSkills,
+            projects: cloudProjects,
+            certificates: cloudCerts,
+            githubRepos: const [],
+            achievements: cloudAch,
+            education: cloudEdu,
+            handle: handle.trim(),
+          );
+        }
+      }
 
       if (!hasLocalData) {
         return PortfolioData.showcase(handle: handle);

@@ -24,6 +24,7 @@ class CareerAssistantRepository {
     );
     final id = await db.insert(
         'career_chat_sessions', newSession.toMap()..remove('id'));
+    await _dbHelper.recordRowChanged('career_chat_sessions', id);
     return CareerChatSession(
       id: id,
       title: newSession.title,
@@ -47,12 +48,14 @@ class CareerAssistantRepository {
     final db = await _dbHelper.database;
     final id =
         await db.insert('career_chat_messages', message.toMap()..remove('id'));
+    await _dbHelper.recordRowChanged('career_chat_messages', id);
     await db.update(
       'career_chat_sessions',
       {'updated_at': DateTime.now().toIso8601String()},
       where: 'id = ?',
       whereArgs: [message.sessionId],
     );
+    await _dbHelper.recordRowChanged('career_chat_sessions', message.sessionId);
     return CareerChatMessage(
       id: id,
       sessionId: message.sessionId,
@@ -66,6 +69,11 @@ class CareerAssistantRepository {
 
   Future<void> clearMessages(int sessionId) async {
     final db = await _dbHelper.database;
+    await _dbHelper.recordDeletesBeforeDelete(
+      'career_chat_messages',
+      where: 'session_id = ?',
+      whereArgs: [sessionId],
+    );
     await db.delete(
       'career_chat_messages',
       where: 'session_id = ?',

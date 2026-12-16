@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import '../core/database/database_helper.dart';
+import '../core/utils/web_file_downloader.dart';
+import 'cloud_sync_service.dart';
 
 class BackupSummary {
   final int skillsCount;
@@ -139,7 +141,10 @@ class BackupRestoreService {
     final filename = 'skilltrack_backup_$timestamp.skilltrack';
 
     if (kIsWeb) {
-      return encryptedContent;
+      final dataUrl =
+          'data:application/octet-stream;base64,${base64Encode(utf8.encode(encryptedContent))}';
+      await downloadWebFile(dataUrl, filename);
+      return filename;
     }
 
     try {
@@ -188,18 +193,27 @@ class BackupRestoreService {
       await _dbHelper.clearAllData();
 
       // Insert each table records
-      for (final entry in tables.entries) {
-        final tableName = entry.key;
-        final rows = entry.value;
-        if (rows is List) {
-          for (final row in rows) {
-            try {
-              final map = Map<String, dynamic>.from(row as Map);
-              await db.insert(tableName, map);
-            } catch (_) {}
+      DatabaseHelper.suppressOutboxRecording = true;
+      try {
+        for (final entry in tables.entries) {
+          final tableName = entry.key;
+          final rows = entry.value;
+          if (rows is List) {
+            for (final row in rows) {
+              try {
+                final map = Map<String, dynamic>.from(row as Map);
+                map['sync_status'] = 'pending';
+                await db.insert(tableName, map);
+              } catch (_) {}
+            }
           }
         }
+      } finally {
+        DatabaseHelper.suppressOutboxRecording = false;
       }
+
+      await _dbHelper.enqueueAllUnsyncedRows();
+      CloudSyncService.instance.syncAll();
       return true;
     } catch (e) {
       debugPrint('Error restoring backup: $e');
@@ -212,6 +226,7 @@ class BackupRestoreService {
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.any,
+        withData: true,
       );
 
       if (result == null || result.files.isEmpty) return null;
@@ -220,7 +235,7 @@ class BackupRestoreService {
       final file = result.files.first;
       if (file.bytes != null) {
         content = utf8.decode(file.bytes!);
-      } else if (file.path != null) {
+      } else if (!kIsWeb && file.path != null) {
         content = await File(file.path!).readAsString();
       }
 

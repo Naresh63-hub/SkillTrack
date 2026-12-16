@@ -1,16 +1,85 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
+import 'package:uuid/uuid.dart';
 
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._internal();
   static Database? _database;
+  static const Uuid _uuid = Uuid();
+
+  /// Optional callback registered by CloudSyncService to trigger background push
+  /// whenever local data changes in any synced table.
+  static VoidCallback? onOutboxQueued;
+
+  /// Suppresses queueing outbox entries while applying incoming cloud deltas.
+  static bool suppressOutboxRecording = false;
 
   DatabaseHelper._internal();
 
   static const String _dbName = 'skilltrack_app.db';
-  static const int _dbVersion = 5;
+  static const int _dbVersion = 6;
+
+  /// Topological parent-first list of all tables synchronized with Supabase.
+  static const List<String> syncedTables = [
+    'student_profile',
+    'skills',
+    'projects',
+    'certificates',
+    'tasks',
+    'learning_goals',
+    'placement_topics',
+    'interview_questions',
+    'job_applications',
+    'education',
+    'achievements',
+    'ai_roadmaps',
+    'ai_roadmap_nodes',
+    'github_profile',
+    'github_repositories',
+    'github_commits_cache',
+    'mock_interviews',
+    'mock_interview_answers',
+    'career_chat_sessions',
+    'career_chat_messages',
+    'notes',
+    'planner_events',
+    'task_reminders',
+    'recurring_tasks',
+    'focus_sessions',
+    'daily_goals',
+    'notifications',
+    'habits',
+    'habit_logs',
+  ];
+
+  /// Maps local integer FK columns to `(parentTable, remoteSyncIdKey)`.
+  static const Map<String, Map<String, List<String>>> foreignKeyMappings = {
+    'tasks': {
+      'related_skill_id': ['skills', 'related_skill_sync_id'],
+      'related_project_id': ['projects', 'related_project_sync_id'],
+    },
+    'ai_roadmap_nodes': {
+      'roadmap_id': ['ai_roadmaps', 'roadmap_sync_id'],
+    },
+    'mock_interview_answers': {
+      'interview_id': ['mock_interviews', 'interview_sync_id'],
+    },
+    'career_chat_messages': {
+      'session_id': ['career_chat_sessions', 'session_sync_id'],
+    },
+    'task_reminders': {
+      'task_id': ['tasks', 'task_sync_id'],
+    },
+    'focus_sessions': {
+      'task_id': ['tasks', 'task_sync_id'],
+    },
+    'habit_logs': {
+      'habit_id': ['habits', 'habit_sync_id'],
+    },
+  };
 
   Future<Database> get database async {
     if (_database != null) return _database!;
@@ -30,6 +99,7 @@ class DatabaseHelper {
       await _ensureV3Tables(db);
       await _ensureV4Tables(db);
       await _ensureV5Tables(db);
+      await _ensureV6SyncSchema(db);
       return db;
     }
 
@@ -53,6 +123,7 @@ class DatabaseHelper {
     await _ensureV3Tables(db);
     await _ensureV4Tables(db);
     await _ensureV5Tables(db);
+    await _ensureV6SyncSchema(db);
     return db;
   }
 
@@ -283,6 +354,9 @@ class DatabaseHelper {
 
     // Create v5 tables (Habits & Habit Tracking)
     await _executeCreateV5(db);
+
+    // Create v6 sync metadata & columns
+    await _ensureV6SyncSchema(db);
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -297,6 +371,9 @@ class DatabaseHelper {
     }
     if (oldVersion < 5) {
       await _ensureV5Tables(db);
+    }
+    if (oldVersion < 6) {
+      await _ensureV6SyncSchema(db);
     }
   }
 
@@ -711,10 +788,300 @@ class DatabaseHelper {
     await _executeCreateV5(db);
   }
 
+  Future<void> _ensureV6SyncSchema(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS sync_outbox (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        table_name TEXT NOT NULL,
+        sync_id TEXT NOT NULL,
+        operation TEXT NOT NULL,
+        payload_json TEXT,
+        created_at TEXT NOT NULL,
+        retry_count INTEGER NOT NULL DEFAULT 0,
+        UNIQUE(table_name, sync_id)
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS sync_tombstones (
+        sync_id TEXT PRIMARY KEY,
+        table_name TEXT NOT NULL,
+        deleted_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS sync_metadata (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      )
+    ''');
+
+    for (final table in syncedTables) {
+      try {
+        await db.execute('ALTER TABLE $table ADD COLUMN sync_id TEXT;');
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE $table ADD COLUMN updated_at TEXT;');
+      } catch (_) {}
+      try {
+        await db.execute(
+            "ALTER TABLE $table ADD COLUMN sync_status TEXT DEFAULT 'pending';");
+      } catch (_) {}
+      try {
+        await db.execute(
+            'CREATE UNIQUE INDEX IF NOT EXISTS idx_${table}_sync_id ON $table (sync_id);');
+      } catch (_) {}
+
+      // Backfill sync_id and updated_at for any pre-existing offline records
+      try {
+        final missing = await db.query(
+          table,
+          where: 'sync_id IS NULL OR sync_id = ?',
+          whereArgs: [''],
+        );
+        final nowIso = DateTime.now().toUtc().toIso8601String();
+        for (final row in missing) {
+          final id = row['id'];
+          if (id == null) continue;
+          final syncId = _uuid.v4();
+          final existingUpdatedAt = row['updated_at'] as String?;
+          final updatedAt = (existingUpdatedAt != null &&
+                  existingUpdatedAt.isNotEmpty)
+              ? existingUpdatedAt
+              : nowIso;
+          await db.update(
+            table,
+            {
+              'sync_id': syncId,
+              'updated_at': updatedAt,
+              'sync_status': 'pending',
+            },
+            where: 'id = ?',
+            whereArgs: [id],
+          );
+          await _enqueueRowSnapshot(
+            db,
+            table,
+            id as int,
+            syncId: syncId,
+            updatedAt: updatedAt,
+          );
+        }
+      } catch (_) {}
+    }
+  }
+
+  /// Records an insert or update on [tableName] row [rowId] into `sync_outbox`.
+  Future<void> recordRowChanged(
+    String tableName,
+    int rowId, {
+    DatabaseExecutor? executor,
+  }) async {
+    if (suppressOutboxRecording || rowId <= 0) return;
+    final db = executor ?? await database;
+    final rows =
+        await db.query(tableName, where: 'id = ?', whereArgs: [rowId], limit: 1);
+    if (rows.isEmpty) return;
+
+    final row = rows.first;
+    final existingSyncId = row['sync_id'] as String?;
+    final syncId =
+        (existingSyncId != null && existingSyncId.isNotEmpty)
+            ? existingSyncId
+            : _uuid.v4();
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+
+    await db.update(
+      tableName,
+      {
+        'sync_id': syncId,
+        'updated_at': nowIso,
+        'sync_status': 'pending',
+      },
+      where: 'id = ?',
+      whereArgs: [rowId],
+    );
+
+    await _enqueueRowSnapshot(
+      db,
+      tableName,
+      rowId,
+      syncId: syncId,
+      updatedAt: nowIso,
+    );
+    onOutboxQueued?.call();
+  }
+
+  /// Records updates on all rows matching [where] into `sync_outbox`.
+  Future<void> recordWhereChanged(
+    String tableName, {
+    String? where,
+    List<Object?>? whereArgs,
+    DatabaseExecutor? executor,
+  }) async {
+    if (suppressOutboxRecording) return;
+    final db = executor ?? await database;
+    final rows = await db.query(
+      tableName,
+      columns: ['id'],
+      where: where,
+      whereArgs: whereArgs,
+    );
+    for (final r in rows) {
+      final id = r['id'] as int?;
+      if (id != null) {
+        await recordRowChanged(tableName, id, executor: db);
+      }
+    }
+  }
+
+  /// Must be called BEFORE `delete` executes so deleted rows' `sync_id`s are
+  /// captured as tombstones and queued for cloud deletion.
+  Future<void> recordDeletesBeforeDelete(
+    String tableName, {
+    String? where,
+    List<Object?>? whereArgs,
+    DatabaseExecutor? executor,
+  }) async {
+    if (suppressOutboxRecording) return;
+    final db = executor ?? await database;
+    final rows = await db.query(
+      tableName,
+      columns: ['id', 'sync_id'],
+      where: where,
+      whereArgs: whereArgs,
+    );
+    if (rows.isEmpty) return;
+
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    for (final r in rows) {
+      final syncId = r['sync_id'] as String?;
+      if (syncId == null || syncId.isEmpty) continue;
+      await db.insert(
+        'sync_tombstones',
+        {
+          'sync_id': syncId,
+          'table_name': tableName,
+          'deleted_at': nowIso,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      await db.insert(
+        'sync_outbox',
+        {
+          'table_name': tableName,
+          'sync_id': syncId,
+          'operation': 'delete',
+          'payload_json': jsonEncode({'sync_id': syncId, 'updated_at': nowIso}),
+          'created_at': nowIso,
+          'retry_count': 0,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    onOutboxQueued?.call();
+  }
+
+  Future<void> _enqueueRowSnapshot(
+    DatabaseExecutor db,
+    String tableName,
+    int rowId, {
+    required String syncId,
+    required String updatedAt,
+  }) async {
+    final rows =
+        await db.query(tableName, where: 'id = ?', whereArgs: [rowId], limit: 1);
+    if (rows.isEmpty) return;
+
+    final payload = Map<String, dynamic>.from(rows.first);
+    payload.remove('id');
+    payload.remove('sync_status');
+    payload['sync_id'] = syncId;
+    payload['updated_at'] = updatedAt;
+
+    // Resolve parent integer FKs into portable parent sync_ids
+    final fkSpec = foreignKeyMappings[tableName];
+    if (fkSpec != null) {
+      for (final entry in fkSpec.entries) {
+        final localCol = entry.key;
+        final parentTable = entry.value[0];
+        final remoteKey = entry.value[1];
+        final localParentId = payload[localCol];
+        if (localParentId is int) {
+          final parentRows = await db.query(
+            parentTable,
+            columns: ['sync_id'],
+            where: 'id = ?',
+            whereArgs: [localParentId],
+            limit: 1,
+          );
+          if (parentRows.isNotEmpty) {
+            payload[remoteKey] = parentRows.first['sync_id'];
+          }
+        }
+        payload.remove(localCol);
+      }
+    }
+
+    await db.insert(
+      'sync_outbox',
+      {
+        'table_name': tableName,
+        'sync_id': syncId,
+        'operation': 'upsert',
+        'payload_json': jsonEncode(payload),
+        'created_at': updatedAt,
+        'retry_count': 0,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  /// Queues every existing local row without a synced status so initial sign-in
+  /// uploads any pre-existing offline records to the cloud.
+  Future<void> enqueueAllUnsyncedRows() async {
+    final db = await database;
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    for (final table in syncedTables) {
+      try {
+        final rows = await db.query(
+          table,
+          where: 'sync_status IS NULL OR sync_status != ?',
+          whereArgs: ['synced'],
+        );
+        for (final row in rows) {
+          final id = row['id'] as int?;
+          if (id == null) continue;
+          var syncId = row['sync_id'] as String?;
+          if (syncId == null || syncId.isEmpty) {
+            syncId = _uuid.v4();
+            await db.update(
+              table,
+              {'sync_id': syncId, 'updated_at': nowIso},
+              where: 'id = ?',
+              whereArgs: [id],
+            );
+          }
+          await _enqueueRowSnapshot(
+            db,
+            table,
+            id,
+            syncId: syncId,
+            updatedAt: (row['updated_at'] as String?) ?? nowIso,
+          );
+        }
+      } catch (_) {}
+    }
+  }
+
   /// Clears all application data from the SQLite tables.
   Future<void> clearAllData() async {
     final db = await database;
     await db.transaction((txn) async {
+      await txn.delete('sync_outbox');
+      await txn.delete('sync_tombstones');
+      await txn.delete('sync_metadata');
       await txn.delete('habit_logs');
       await txn.delete('habits');
       await txn.delete('notifications');

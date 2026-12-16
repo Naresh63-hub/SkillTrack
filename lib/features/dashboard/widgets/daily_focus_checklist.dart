@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -6,6 +7,8 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/streak_calculator.dart';
 import '../../../core/widgets/confetti_overlay.dart';
 import '../../../core/widgets/custom_card.dart';
+import '../../../services/cloud_sync_service.dart';
+import '../../../services/sync_event_bus.dart';
 
 class DailyFocusChecklist extends StatefulWidget {
   final VoidCallback? onStreakActivity;
@@ -21,6 +24,7 @@ class _DailyFocusChecklistState extends State<DailyFocusChecklist> {
   bool _studyDone = false;
   bool _placementDone = false;
   bool _isLoading = true;
+  StreamSubscription<Set<String>>? _syncSub;
 
   // Curated 7-day rolling rotation of standard interview problems
   static const List<Map<String, String>> _curatedPotd = [
@@ -84,6 +88,17 @@ class _DailyFocusChecklistState extends State<DailyFocusChecklist> {
   void initState() {
     super.initState();
     _loadState();
+    _syncSub = SyncEventBus.instance.onTablesChanged.listen((tables) {
+      if (tables.contains('user_preferences') && mounted) {
+        _loadState();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _syncSub?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadState() async {
@@ -109,6 +124,7 @@ class _DailyFocusChecklistState extends State<DailyFocusChecklist> {
       await StreakCalculator.recordTodayActive();
       widget.onStreakActivity?.call();
     }
+    CloudSyncService.instance.pushPreferences();
 
     setState(() {
       if (item == 'potd') _potdDone = next;

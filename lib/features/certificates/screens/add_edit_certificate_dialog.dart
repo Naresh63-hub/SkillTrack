@@ -7,6 +7,7 @@ import '../../../core/constants/app_strings.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/utils/file_utils.dart';
 import '../../../models/certificate.dart';
+import '../../../services/cloud_storage_service.dart';
 
 class AddEditCertificateDialog extends StatefulWidget {
   final Certificate? certificate;
@@ -110,6 +111,12 @@ class _AddEditCertificateDialogState extends State<AddEditCertificateDialog> {
         if (kIsWeb) {
           final fileBytes = file.bytes;
           if (fileBytes != null && fileBytes.isNotEmpty) {
+            // Try uploading to Supabase Storage first for cross-device sync
+            final remoteUrl = await CloudStorageService.instance.uploadBytes(
+              bytes: fileBytes,
+              fileName: name,
+              folder: 'certificates',
+            );
             final mime = ext == 'pdf'
                 ? 'application/pdf'
                 : (ext == 'png'
@@ -119,7 +126,7 @@ class _AddEditCertificateDialogState extends State<AddEditCertificateDialog> {
             final dataUri =
                 'data:$mime;name=${Uri.encodeComponent(name)};base64,$base64Content';
             setState(() {
-              _localFilePath = dataUri;
+              _localFilePath = remoteUrl ?? dataUri;
               _pickedFileName = name;
             });
             if (mounted) {
@@ -135,6 +142,15 @@ class _AddEditCertificateDialogState extends State<AddEditCertificateDialog> {
           }
         } else {
           // Native platforms (Android, iOS, Desktop)
+          String? remoteUrl;
+          if (file.bytes != null && file.bytes!.isNotEmpty) {
+            remoteUrl = await CloudStorageService.instance.uploadBytes(
+              bytes: file.bytes!,
+              fileName: name,
+              folder: 'certificates',
+            );
+          }
+
           String? persistentPath;
           if (file.path != null) {
             persistentPath = await FileUtils.copyFileToAppStorage(file.path!);
@@ -146,9 +162,10 @@ class _AddEditCertificateDialogState extends State<AddEditCertificateDialog> {
             );
           }
 
-          if (persistentPath != null) {
+          final resolvedPath = remoteUrl ?? persistentPath;
+          if (resolvedPath != null) {
             setState(() {
-              _localFilePath = persistentPath;
+              _localFilePath = resolvedPath;
               _pickedFileName = name;
             });
             if (mounted) {

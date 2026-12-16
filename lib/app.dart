@@ -1,7 +1,12 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'core/constants/app_colors.dart';
 import 'core/theme/app_theme.dart';
+import 'core/widgets/skilltrack_logo.dart';
+import 'core/widgets/sync_status_badge.dart';
+import 'services/cloud_sync_service.dart';
+import 'services/sync_event_bus.dart';
 import 'features/dashboard/screens/dashboard_screen.dart';
 import 'features/skills/screens/skills_screen.dart';
 import 'features/projects/screens/projects_screen.dart';
@@ -99,12 +104,48 @@ class _MainNavigationShellState extends State<MainNavigationShell>
   final GlobalKey<PlacementScreenState> _placementKey =
       GlobalKey<PlacementScreenState>();
 
+  StreamSubscription<Set<String>>? _syncSub;
+  Timer? _syncDebounce;
+  final Set<String> _pendingChangedTables = {};
+
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex.clamp(0, 3);
     WidgetsBinding.instance.addObserver(this);
     _checkRestoreState();
+    _syncSub = SyncEventBus.instance.onTablesChanged.listen((tables) {
+      _pendingChangedTables.addAll(tables);
+      _syncDebounce?.cancel();
+      _syncDebounce = Timer(const Duration(milliseconds: 220), _applyLiveUiRefresh);
+    });
+  }
+
+  void _applyLiveUiRefresh() {
+    if (!mounted || _pendingChangedTables.isEmpty) return;
+    final tables = Set<String>.from(_pendingChangedTables);
+    _pendingChangedTables.clear();
+
+    // Dashboard aggregates multiple tables
+    _dashboardKey.currentState?.reload(silent: true);
+
+    if (tables.any((t) => t == 'skills' || t == 'ai_roadmaps' || t == 'ai_roadmap_nodes')) {
+      _skillsKey.currentState?.reload(silent: true);
+    }
+    if (tables.any((t) =>
+        t == 'tasks' ||
+        t == 'learning_goals' ||
+        t == 'recurring_tasks' ||
+        t == 'task_reminders' ||
+        t == 'notifications')) {
+      _tasksKey.currentState?.reload(silent: true);
+    }
+    if (tables.any((t) =>
+        t == 'placement_topics' ||
+        t == 'interview_questions' ||
+        t == 'job_applications')) {
+      _placementKey.currentState?.reload(silent: true);
+    }
   }
 
   Future<void> _checkRestoreState() async {
@@ -154,11 +195,15 @@ class _MainNavigationShellState extends State<MainNavigationShell>
         state == AppLifecycleState.hidden) {
       NavigationStateService.instance.saveActiveTab(_currentIndex);
       NavigationStateService.instance.recordAppBackgrounded();
+    } else if (state == AppLifecycleState.resumed) {
+      CloudSyncService.instance.syncAll();
     }
   }
 
   @override
   void dispose() {
+    _syncDebounce?.cancel();
+    _syncSub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -208,11 +253,80 @@ class _MainNavigationShellState extends State<MainNavigationShell>
       PlacementScreen(key: _placementKey),
     ];
 
+    final isWide = MediaQuery.of(context).size.width >= 840;
+    final bodyContent = IndexedStack(
+      index: _currentIndex,
+      children: destinations,
+    );
+
+    if (isWide) {
+      return Scaffold(
+        body: Row(
+          children: [
+            NavigationRail(
+              selectedIndex: _currentIndex,
+              onDestinationSelected: _onTabSelected,
+              backgroundColor: AppColors.cardBackground,
+              indicatorColor: const Color(0xFFEDE9FE),
+              labelType: NavigationRailLabelType.all,
+              leading: const Padding(
+                padding: EdgeInsets.symmetric(vertical: 14),
+                child: Column(
+                  children: [
+                    SkillTrackLogo(size: 32),
+                    SizedBox(height: 6),
+                    Text(
+                      'SkillTrack',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primaryText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              trailing: const Expanded(
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Padding(
+                    padding: EdgeInsets.only(bottom: 16),
+                    child: SyncStatusBadge(compact: true),
+                  ),
+                ),
+              ),
+              destinations: const [
+                NavigationRailDestination(
+                  icon: Icon(Icons.home_outlined),
+                  selectedIcon: Icon(Icons.home_rounded, color: AppColors.primaryPurple),
+                  label: Text('Home'),
+                ),
+                NavigationRailDestination(
+                  icon: Icon(Icons.code_outlined),
+                  selectedIcon: Icon(Icons.code_rounded, color: AppColors.primaryPurple),
+                  label: Text('Skills'),
+                ),
+                NavigationRailDestination(
+                  icon: Icon(Icons.checklist_rtl_outlined),
+                  selectedIcon: Icon(Icons.checklist_rtl_rounded, color: AppColors.primaryPurple),
+                  label: Text('Tasks'),
+                ),
+                NavigationRailDestination(
+                  icon: Icon(Icons.school_outlined),
+                  selectedIcon: Icon(Icons.school_rounded, color: AppColors.primaryPurple),
+                  label: Text('Placement'),
+                ),
+              ],
+            ),
+            const VerticalDivider(width: 1, thickness: 1, color: AppColors.border),
+            Expanded(child: bodyContent),
+          ],
+        ),
+      );
+    }
+
     return Scaffold(
-      body: IndexedStack(
-        index: _currentIndex,
-        children: destinations,
-      ),
+      body: bodyContent,
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
           color: AppColors.cardBackground,

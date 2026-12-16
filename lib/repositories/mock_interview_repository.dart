@@ -14,6 +14,11 @@ class MockInterviewRepository {
         'mock_interviews',
         interview.toMap()..remove('id'),
       );
+      await _dbHelper.recordRowChanged(
+        'mock_interviews',
+        interviewId,
+        executor: txn,
+      );
 
       final answers = <MockInterviewAnswer>[];
       for (int i = 0; i < questions.length; i++) {
@@ -25,6 +30,11 @@ class MockInterviewRepository {
         final answerId = await txn.insert(
           'mock_interview_answers',
           answer.toMap()..remove('id'),
+        );
+        await _dbHelper.recordRowChanged(
+          'mock_interview_answers',
+          answerId,
+          executor: txn,
         );
         answers.add(answer.copyWith(id: answerId));
       }
@@ -92,6 +102,11 @@ class MockInterviewRepository {
         where: 'id = ?',
         whereArgs: [answerId],
       );
+      await _dbHelper.recordRowChanged(
+        'mock_interview_answers',
+        answerId,
+        executor: txn,
+      );
 
       // Update completed count
       final answered = await txn.query(
@@ -105,6 +120,11 @@ class MockInterviewRepository {
         {'completed_questions': answered.length},
         where: 'id = ?',
         whereArgs: [interviewId],
+      );
+      await _dbHelper.recordRowChanged(
+        'mock_interviews',
+        interviewId,
+        executor: txn,
       );
     });
   }
@@ -134,10 +154,21 @@ class MockInterviewRepository {
       where: 'id = ?',
       whereArgs: [interviewId],
     );
+    await _dbHelper.recordRowChanged('mock_interviews', interviewId);
   }
 
   Future<void> deleteInterview(int id) async {
     final db = await _dbHelper.database;
+    await _dbHelper.recordDeletesBeforeDelete(
+      'mock_interview_answers',
+      where: 'interview_id = ?',
+      whereArgs: [id],
+    );
+    await _dbHelper.recordDeletesBeforeDelete(
+      'mock_interviews',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
     await db.delete(
       'mock_interviews',
       where: 'id = ?',

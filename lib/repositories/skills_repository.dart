@@ -101,7 +101,9 @@ class SkillsRepository {
   Future<int> addSkill(Skill skill) async {
     final db = await _dbHelper.database;
     await StreakCalculator.recordTodayActive();
-    return await db.insert('skills', skill.toMap());
+    final id = await db.insert('skills', skill.toMap());
+    await _dbHelper.recordRowChanged('skills', id);
+    return id;
   }
 
   Future<int> updateSkill(Skill skill) async {
@@ -109,16 +111,25 @@ class SkillsRepository {
     final map = skill.toMap();
     map['updated_at'] = DateTime.now().toIso8601String();
     await StreakCalculator.recordTodayActive();
-    return await db.update(
+    final res = await db.update(
       'skills',
       map,
       where: 'id = ?',
       whereArgs: [skill.id],
     );
+    if (skill.id != null) {
+      await _dbHelper.recordRowChanged('skills', skill.id!);
+    }
+    return res;
   }
 
   Future<int> deleteSkill(int id) async {
     final db = await _dbHelper.database;
+    await _dbHelper.recordDeletesBeforeDelete(
+      'skills',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
     return await db.delete('skills', where: 'id = ?', whereArgs: [id]);
   }
 

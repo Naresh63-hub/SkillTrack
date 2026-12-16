@@ -76,7 +76,9 @@ class ProjectsRepository {
   Future<int> addProject(Project project) async {
     final db = await _dbHelper.database;
     await StreakCalculator.recordTodayActive();
-    return await db.insert('projects', project.toMap());
+    final id = await db.insert('projects', project.toMap());
+    await _dbHelper.recordRowChanged('projects', id);
+    return id;
   }
 
   Future<int> updateProject(Project project) async {
@@ -84,16 +86,25 @@ class ProjectsRepository {
     final map = project.toMap();
     map['updated_at'] = DateTime.now().toIso8601String();
     await StreakCalculator.recordTodayActive();
-    return await db.update(
+    final res = await db.update(
       'projects',
       map,
       where: 'id = ?',
       whereArgs: [project.id],
     );
+    if (project.id != null) {
+      await _dbHelper.recordRowChanged('projects', project.id!);
+    }
+    return res;
   }
 
   Future<int> deleteProject(int id) async {
     final db = await _dbHelper.database;
+    await _dbHelper.recordDeletesBeforeDelete(
+      'projects',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
     return await db.delete('projects', where: 'id = ?', whereArgs: [id]);
   }
 

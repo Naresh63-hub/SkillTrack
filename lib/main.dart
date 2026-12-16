@@ -11,6 +11,7 @@ import 'features/portfolio/screens/public_portfolio_screen.dart';
 import 'models/student_profile.dart';
 import 'repositories/profile_repository.dart';
 import 'repositories/recurring_task_repository.dart';
+import 'services/cloud_sync_service.dart';
 import 'services/supabase_auth_service.dart';
 import 'services/task_reminder_service.dart';
 
@@ -93,6 +94,8 @@ void main() async {
   } catch (e) {
     debugPrint('Startup fast-resume notice: $e');
   }
+
+  CloudSyncService.instance.initialize();
 
   runApp(SkillTrackApp(initialHome: fastHome));
 }

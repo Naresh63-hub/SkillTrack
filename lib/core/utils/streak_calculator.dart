@@ -3,6 +3,7 @@ import '../../models/task_model.dart';
 import '../../models/skill.dart';
 import '../../models/project.dart';
 import '../../models/certificate.dart';
+import '../../services/cloud_sync_service.dart';
 
 class StreakCalculator {
   static const String _activeDatesKey = 'skilltrack_student_active_dates';
@@ -25,6 +26,7 @@ class StreakCalculator {
       if (!savedList.contains(dateStr)) {
         savedList.add(dateStr);
         await prefs.setStringList(_activeDatesKey, savedList);
+        CloudSyncService.instance.pushPreferences();
       }
     } catch (_) {}
   }

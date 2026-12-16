@@ -33,15 +33,19 @@ class ProfileRepository {
     final db = await _dbHelper.database;
     final results = await db.query('student_profile', limit: 1);
     if (results.isEmpty) {
-      return await db.insert('student_profile', profile.toMap());
+      final id = await db.insert('student_profile', profile.toMap());
+      await _dbHelper.recordRowChanged('student_profile', id);
+      return id;
     } else {
       final existingId = results.first['id'] as int;
-      return await db.update(
+      final res = await db.update(
         'student_profile',
         profile.toMap(),
         where: 'id = ?',
         whereArgs: [existingId],
       );
+      await _dbHelper.recordRowChanged('student_profile', existingId);
+      return res;
     }
   }
 
@@ -54,11 +58,18 @@ class ProfileRepository {
 
   Future<int> addEducation(Education education) async {
     final db = await _dbHelper.database;
-    return await db.insert('education', education.toMap());
+    final id = await db.insert('education', education.toMap());
+    await _dbHelper.recordRowChanged('education', id);
+    return id;
   }
 
   Future<int> deleteEducation(int id) async {
     final db = await _dbHelper.database;
+    await _dbHelper.recordDeletesBeforeDelete(
+      'education',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
     return await db.delete('education', where: 'id = ?', whereArgs: [id]);
   }
 
@@ -71,11 +82,18 @@ class ProfileRepository {
 
   Future<int> addAchievement(Achievement achievement) async {
     final db = await _dbHelper.database;
-    return await db.insert('achievements', achievement.toMap());
+    final id = await db.insert('achievements', achievement.toMap());
+    await _dbHelper.recordRowChanged('achievements', id);
+    return id;
   }
 
   Future<int> deleteAchievement(int id) async {
     final db = await _dbHelper.database;
+    await _dbHelper.recordDeletesBeforeDelete(
+      'achievements',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
     return await db.delete('achievements', where: 'id = ?', whereArgs: [id]);
   }
 }

@@ -82,6 +82,12 @@ class AiRoadmapRepository {
           where: 'id = ?',
           whereArgs: [roadmapId],
         );
+        await _dbHelper.recordDeletesBeforeDelete(
+          'ai_roadmap_nodes',
+          where: 'roadmap_id = ?',
+          whereArgs: [roadmapId],
+          executor: txn,
+        );
         await txn.delete(
           'ai_roadmap_nodes',
           where: 'roadmap_id = ?',
@@ -106,6 +112,11 @@ class AiRoadmapRepository {
             ..remove('id');
 
           final nodeId = await txn.insert('ai_roadmap_nodes', nodeMap);
+          await _dbHelper.recordRowChanged(
+            'ai_roadmap_nodes',
+            nodeId,
+            executor: txn,
+          );
           insertedNodes.add(n.copyWith(
             id: nodeId,
             roadmapId: roadmapId,
@@ -122,6 +133,11 @@ class AiRoadmapRepository {
           where: 'id = ?',
           whereArgs: [roadmapId],
         );
+        await _dbHelper.recordRowChanged(
+          'ai_roadmaps',
+          roadmapId,
+          executor: txn,
+        );
 
         return roadmap.copyWith(
           id: roadmapId,
@@ -131,6 +147,11 @@ class AiRoadmapRepository {
       } else {
         roadmapId =
             await txn.insert('ai_roadmaps', roadmap.toMap()..remove('id'));
+        await _dbHelper.recordRowChanged(
+          'ai_roadmaps',
+          roadmapId,
+          executor: txn,
+        );
         final insertedNodes = <AiRoadmapNode>[];
         for (int i = 0; i < nodes.length; i++) {
           final n = nodes[i];
@@ -142,6 +163,11 @@ class AiRoadmapRepository {
               .toMap()
             ..remove('id');
           final nodeId = await txn.insert('ai_roadmap_nodes', nodeMap);
+          await _dbHelper.recordRowChanged(
+            'ai_roadmap_nodes',
+            nodeId,
+            executor: txn,
+          );
           insertedNodes.add(n.copyWith(
             id: nodeId,
             roadmapId: roadmapId,
@@ -180,6 +206,11 @@ class AiRoadmapRepository {
         where: 'id = ?',
         whereArgs: [nodeId],
       );
+      await _dbHelper.recordRowChanged(
+        'ai_roadmap_nodes',
+        nodeId,
+        executor: txn,
+      );
 
       // Recalculate roadmap overall progress
       final allNodes = await txn.query(
@@ -201,6 +232,11 @@ class AiRoadmapRepository {
         },
         where: 'id = ?',
         whereArgs: [node.roadmapId],
+      );
+      await _dbHelper.recordRowChanged(
+        'ai_roadmaps',
+        node.roadmapId,
+        executor: txn,
       );
     });
   }

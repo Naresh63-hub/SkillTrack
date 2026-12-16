@@ -14,8 +14,11 @@ class GithubRepository {
   Future<void> saveProfile(GithubProfile profile) async {
     final db = await _dbHelper.database;
     await db.transaction((txn) async {
+      await _dbHelper.recordDeletesBeforeDelete('github_profile', executor: txn);
       await txn.delete('github_profile');
-      await txn.insert('github_profile', profile.toMap()..remove('id'));
+      final id =
+          await txn.insert('github_profile', profile.toMap()..remove('id'));
+      await _dbHelper.recordRowChanged('github_profile', id, executor: txn);
     });
   }
 
@@ -40,12 +43,16 @@ class GithubRepository {
         }
       }
 
+      await _dbHelper.recordDeletesBeforeDelete('github_repositories',
+          executor: txn);
       await txn.delete('github_repositories');
       for (final r in repos) {
         final isImported = importedIds.contains(r.repoId);
         final map = r.copyWith(isImportedToPortfolio: isImported).toMap()
           ..remove('id');
-        await txn.insert('github_repositories', map);
+        final id = await txn.insert('github_repositories', map);
+        await _dbHelper.recordRowChanged('github_repositories', id,
+            executor: txn);
       }
     });
   }
@@ -63,9 +70,14 @@ class GithubRepository {
   Future<void> saveCommits(List<GithubCommit> commits) async {
     final db = await _dbHelper.database;
     await db.transaction((txn) async {
+      await _dbHelper.recordDeletesBeforeDelete('github_commits_cache',
+          executor: txn);
       await txn.delete('github_commits_cache');
       for (final c in commits) {
-        await txn.insert('github_commits_cache', c.toMap()..remove('id'));
+        final id =
+            await txn.insert('github_commits_cache', c.toMap()..remove('id'));
+        await _dbHelper.recordRowChanged('github_commits_cache', id,
+            executor: txn);
       }
     });
   }
@@ -78,11 +90,22 @@ class GithubRepository {
       where: 'repo_id = ?',
       whereArgs: [repoId],
     );
+    await _dbHelper.recordWhereChanged(
+      'github_repositories',
+      where: 'repo_id = ?',
+      whereArgs: [repoId],
+    );
   }
 
   Future<void> disconnect() async {
     final db = await _dbHelper.database;
     await db.transaction((txn) async {
+      await _dbHelper.recordDeletesBeforeDelete('github_commits_cache',
+          executor: txn);
+      await _dbHelper.recordDeletesBeforeDelete('github_repositories',
+          executor: txn);
+      await _dbHelper.recordDeletesBeforeDelete('github_profile',
+          executor: txn);
       await txn.delete('github_commits_cache');
       await txn.delete('github_repositories');
       await txn.delete('github_profile');

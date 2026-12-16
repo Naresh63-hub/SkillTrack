@@ -11,7 +11,9 @@ class FocusRepository {
   Future<int> addSession(FocusSession session) async {
     final db = await _dbHelper.database;
     await StreakCalculator.recordTodayActive();
-    return await db.insert('focus_sessions', session.toMap());
+    final id = await db.insert('focus_sessions', session.toMap());
+    await _dbHelper.recordRowChanged('focus_sessions', id);
+    return id;
   }
 
   Future<List<FocusSession>> getAllSessions({int limit = 50}) async {

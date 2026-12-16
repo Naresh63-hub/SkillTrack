@@ -5,6 +5,9 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/widgets/custom_card.dart';
 import '../../../core/widgets/confirm_dialog.dart';
+import '../../../core/widgets/sync_status_badge.dart';
+import '../../../services/cloud_sync_service.dart';
+import '../../../services/sync_event_bus.dart';
 import '../../../core/database/database_helper.dart';
 import '../../../core/database/sample_data.dart';
 import '../../../core/notifications/notification_service.dart';
@@ -523,6 +526,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     );
                   }),
+                  const Divider(color: AppColors.border, height: 20),
+                  ValueListenableBuilder<SyncStatusInfo>(
+                    valueListenable: SyncEventBus.instance.statusNotifier,
+                    builder: (context, syncInfo, _) {
+                      final isAuth = SupabaseAuthService.instance.isAuthenticated;
+                      final lastText = syncInfo.lastSyncedAt != null
+                          ? 'Last synced: ${syncInfo.lastSyncedAt!.hour.toString().padLeft(2, '0')}:${syncInfo.lastSyncedAt!.minute.toString().padLeft(2, '0')}:${syncInfo.lastSyncedAt!.second.toString().padLeft(2, '0')}'
+                          : (isAuth
+                              ? 'Ready for live Web <-> Mobile updates'
+                              : 'Sign in above to sync across Web & Mobile');
+                      return Row(
+                        children: [
+                          const SyncStatusBadge(),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              lastText,
+                              style: const TextStyle(
+                                color: AppColors.secondaryText,
+                                fontSize: 11.5,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (isAuth)
+                            TextButton.icon(
+                              onPressed: syncInfo.state == SyncConnectionState.syncing
+                                  ? null
+                                  : () => CloudSyncService.instance.syncAll(),
+                              icon: const Icon(Icons.sync_rounded, size: 16),
+                              label: const Text('Sync Now', style: TextStyle(fontSize: 12)),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
                 ],
               ),
             ),

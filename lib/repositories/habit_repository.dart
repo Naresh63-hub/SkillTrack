@@ -71,6 +71,11 @@ class HabitRepository {
 
     if (existing.isNotEmpty) {
       // Un-check
+      await _dbHelper.recordDeletesBeforeDelete(
+        'habit_logs',
+        where: 'habit_id = ? AND completed_date = ?',
+        whereArgs: [habitId, today],
+      );
       await db.delete(
         'habit_logs',
         where: 'habit_id = ? AND completed_date = ?',
@@ -80,44 +85,63 @@ class HabitRepository {
     } else {
       // Check-in
       await StreakCalculator.recordTodayActive();
-      await db.insert('habit_logs', {
+      final logId = await db.insert('habit_logs', {
         'habit_id': habitId,
         'completed_date': today,
         'completed_at': DateTime.now().toIso8601String(),
       });
+      await _dbHelper.recordRowChanged('habit_logs', logId);
       return true;
     }
   }
 
   Future<int> addHabit(Habit habit) async {
     final db = await _dbHelper.database;
-    return await db.insert('habits', habit.toMap());
+    final id = await db.insert('habits', habit.toMap());
+    await _dbHelper.recordRowChanged('habits', id);
+    return id;
   }
 
   Future<int> updateHabit(Habit habit) async {
     final db = await _dbHelper.database;
-    return await db.update(
+    final res = await db.update(
       'habits',
       habit.toMap(),
       where: 'id = ?',
       whereArgs: [habit.id],
     );
+    if (habit.id != null) {
+      await _dbHelper.recordRowChanged('habits', habit.id!);
+    }
+    return res;
   }
 
   Future<int> deleteHabit(int habitId) async {
     final db = await _dbHelper.database;
+    await _dbHelper.recordDeletesBeforeDelete(
+      'habit_logs',
+      where: 'habit_id = ?',
+      whereArgs: [habitId],
+    );
     await db.delete('habit_logs', where: 'habit_id = ?', whereArgs: [habitId]);
+    await _dbHelper.recordDeletesBeforeDelete(
+      'habits',
+      where: 'id = ?',
+      whereArgs: [habitId],
+    );
     return await db.delete('habits', where: 'id = ?', whereArgs: [habitId]);
   }
 
   Future<int> archiveHabit(int habitId) async {
     final db = await _dbHelper.database;
-    return await db.update(
+    final res = await db.update(
       'habits',
       {'is_archived': 1},
       where: 'id = ?',
       whereArgs: [habitId],
     );
+    await _dbHelper.recordRowChanged('habits', habitId);
+    return res;
   }
 
   Future<void> seedDefaultHabits() async {
@@ -174,7 +198,8 @@ class HabitRepository {
     ];
 
     for (final h in defaults) {
-      await db.insert('habits', h.toMap());
+      final id = await db.insert('habits', h.toMap());
+      await _dbHelper.recordRowChanged('habits', id);
     }
   }
 

@@ -4,6 +4,7 @@ import '../../../core/utils/date_formatter.dart';
 import '../../../core/widgets/custom_card.dart';
 import '../../../core/widgets/section_header.dart';
 import '../../../core/widgets/skilltrack_logo.dart';
+import '../../../core/widgets/sync_status_badge.dart';
 import '../../../core/utils/progress_calculator.dart';
 import '../../../models/student_profile.dart';
 import '../../../models/skill.dart';
@@ -137,12 +138,14 @@ class DashboardScreenState extends State<DashboardScreen> {
     _loadDashboardData();
   }
 
-  void reload() {
-    _loadDashboardData();
+  void reload({bool silent = false}) {
+    _loadDashboardData(silent: silent);
   }
 
-  Future<void> _loadDashboardData() async {
-    setState(() => _isLoading = true);
+  Future<void> _loadDashboardData({bool silent = false}) async {
+    if (!silent) {
+      setState(() => _isLoading = true);
+    }
 
     final profile = await _profileRepo.getProfile();
     final skills = await _skillsRepo.getAllSkills();
@@ -667,6 +670,10 @@ class DashboardScreenState extends State<DashboardScreen> {
           ],
         ),
         actions: [
+          const Padding(
+            padding: EdgeInsets.only(right: 4),
+            child: Center(child: SyncStatusBadge(compact: true)),
+          ),
           Stack(
             alignment: Alignment.center,
             children: [

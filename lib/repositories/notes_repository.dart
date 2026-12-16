@@ -60,27 +60,38 @@ class NotesRepository {
 
   Future<int> addNote(NoteModel note) async {
     final db = await _dbHelper.database;
-    return await db.insert('notes', note.toMap());
+    final id = await db.insert('notes', note.toMap());
+    await _dbHelper.recordRowChanged('notes', id);
+    return id;
   }
 
   Future<int> updateNote(NoteModel note) async {
     final db = await _dbHelper.database;
-    return await db.update(
+    final res = await db.update(
       'notes',
       note.toMap(),
       where: 'id = ?',
       whereArgs: [note.id],
     );
+    if (note.id != null) {
+      await _dbHelper.recordRowChanged('notes', note.id!);
+    }
+    return res;
   }
 
   Future<int> deleteNote(int id) async {
     final db = await _dbHelper.database;
+    await _dbHelper.recordDeletesBeforeDelete(
+      'notes',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
     return await db.delete('notes', where: 'id = ?', whereArgs: [id]);
   }
 
   Future<int> togglePin(int id, bool currentPinState) async {
     final db = await _dbHelper.database;
-    return await db.update(
+    final res = await db.update(
       'notes',
       {
         'is_pinned': currentPinState ? 0 : 1,
@@ -89,6 +100,8 @@ class NotesRepository {
       where: 'id = ?',
       whereArgs: [id],
     );
+    await _dbHelper.recordRowChanged('notes', id);
+    return res;
   }
 
   Future<int> getNotesCount() async {

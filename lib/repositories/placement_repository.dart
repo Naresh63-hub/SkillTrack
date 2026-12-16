@@ -24,21 +24,32 @@ class PlacementRepository {
 
   Future<int> addPlacementTopic(PlacementTopic topic) async {
     final db = await _dbHelper.database;
-    return await db.insert('placement_topics', topic.toMap());
+    final id = await db.insert('placement_topics', topic.toMap());
+    await _dbHelper.recordRowChanged('placement_topics', id);
+    return id;
   }
 
   Future<int> updatePlacementTopic(PlacementTopic topic) async {
     final db = await _dbHelper.database;
-    return await db.update(
+    final res = await db.update(
       'placement_topics',
       topic.toMap(),
       where: 'id = ?',
       whereArgs: [topic.id],
     );
+    if (topic.id != null) {
+      await _dbHelper.recordRowChanged('placement_topics', topic.id!);
+    }
+    return res;
   }
 
   Future<int> deletePlacementTopic(int id) async {
     final db = await _dbHelper.database;
+    await _dbHelper.recordDeletesBeforeDelete(
+      'placement_topics',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
     return await db
         .delete('placement_topics', where: 'id = ?', whereArgs: [id]);
   }
@@ -72,21 +83,32 @@ class PlacementRepository {
 
   Future<int> addInterviewQuestion(InterviewQuestion question) async {
     final db = await _dbHelper.database;
-    return await db.insert('interview_questions', question.toMap());
+    final id = await db.insert('interview_questions', question.toMap());
+    await _dbHelper.recordRowChanged('interview_questions', id);
+    return id;
   }
 
   Future<int> updateInterviewQuestion(InterviewQuestion question) async {
     final db = await _dbHelper.database;
-    return await db.update(
+    final res = await db.update(
       'interview_questions',
       question.toMap(),
       where: 'id = ?',
       whereArgs: [question.id],
     );
+    if (question.id != null) {
+      await _dbHelper.recordRowChanged('interview_questions', question.id!);
+    }
+    return res;
   }
 
   Future<int> deleteInterviewQuestion(int id) async {
     final db = await _dbHelper.database;
+    await _dbHelper.recordDeletesBeforeDelete(
+      'interview_questions',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
     return await db
         .delete('interview_questions', where: 'id = ?', whereArgs: [id]);
   }
@@ -123,21 +145,32 @@ class PlacementRepository {
 
   Future<int> addJobApplication(JobApplication application) async {
     final db = await _dbHelper.database;
-    return await db.insert('job_applications', application.toMap());
+    final id = await db.insert('job_applications', application.toMap());
+    await _dbHelper.recordRowChanged('job_applications', id);
+    return id;
   }
 
   Future<int> updateJobApplication(JobApplication application) async {
     final db = await _dbHelper.database;
-    return await db.update(
+    final res = await db.update(
       'job_applications',
       application.toMap(),
       where: 'id = ?',
       whereArgs: [application.id],
     );
+    if (application.id != null) {
+      await _dbHelper.recordRowChanged('job_applications', application.id!);
+    }
+    return res;
   }
 
   Future<int> deleteJobApplication(int id) async {
     final db = await _dbHelper.database;
+    await _dbHelper.recordDeletesBeforeDelete(
+      'job_applications',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
     return await db
         .delete('job_applications', where: 'id = ?', whereArgs: [id]);
   }

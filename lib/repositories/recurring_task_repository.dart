@@ -26,33 +26,45 @@ class RecurringTaskRepository {
   Future<int> addRecurringTask(RecurringTask rt) async {
     final db = await _dbHelper.database;
     final id = await db.insert('recurring_tasks', rt.toMap());
+    await _dbHelper.recordRowChanged('recurring_tasks', id);
     await generatePendingTasks();
     return id;
   }
 
   Future<int> updateRecurringTask(RecurringTask rt) async {
     final db = await _dbHelper.database;
-    return await db.update(
+    final res = await db.update(
       'recurring_tasks',
       rt.toMap(),
       where: 'id = ?',
       whereArgs: [rt.id],
     );
+    if (rt.id != null) {
+      await _dbHelper.recordRowChanged('recurring_tasks', rt.id!);
+    }
+    return res;
   }
 
   Future<int> deleteRecurringTask(int id) async {
     final db = await _dbHelper.database;
+    await _dbHelper.recordDeletesBeforeDelete(
+      'recurring_tasks',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
     return await db.delete('recurring_tasks', where: 'id = ?', whereArgs: [id]);
   }
 
   Future<int> toggleActive(int id, bool currentActive) async {
     final db = await _dbHelper.database;
-    return await db.update(
+    final res = await db.update(
       'recurring_tasks',
       {'is_active': currentActive ? 0 : 1},
       where: 'id = ?',
       whereArgs: [id],
     );
+    await _dbHelper.recordRowChanged('recurring_tasks', id);
+    return res;
   }
 
   TaskModel buildTaskForDate(RecurringTask rt, DateTime date) {
@@ -131,6 +143,9 @@ class RecurringTaskRepository {
           where: 'id = ?',
           whereArgs: [rt.id],
         );
+        if (rt.id != null) {
+          await _dbHelper.recordRowChanged('recurring_tasks', rt.id!);
+        }
       }
     }
 

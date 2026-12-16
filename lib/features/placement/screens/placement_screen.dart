@@ -55,7 +55,7 @@ class PlacementScreenState extends State<PlacementScreen>
     _loadMetrics();
   }
 
-  void reload() {
+  void reload({bool silent = false}) {
     _loadMetrics();
   }
 

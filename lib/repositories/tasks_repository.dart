@@ -105,18 +105,24 @@ class TasksRepository {
   Future<int> addTask(TaskModel task) async {
     final db = await _dbHelper.database;
     await StreakCalculator.recordTodayActive();
-    return await db.insert('tasks', task.toMap());
+    final id = await db.insert('tasks', task.toMap());
+    await _dbHelper.recordRowChanged('tasks', id);
+    return id;
   }
 
   Future<int> updateTask(TaskModel task) async {
     final db = await _dbHelper.database;
     await StreakCalculator.recordTodayActive();
-    return await db.update(
+    final res = await db.update(
       'tasks',
       task.toMap(),
       where: 'id = ?',
       whereArgs: [task.id],
     );
+    if (task.id != null) {
+      await _dbHelper.recordRowChanged('tasks', task.id!);
+    }
+    return res;
   }
 
   Future<int> toggleTaskComplete(int id, bool currentStatus) async {
@@ -136,6 +142,7 @@ class TasksRepository {
       where: 'id = ?',
       whereArgs: [id],
     );
+    await _dbHelper.recordRowChanged('tasks', id);
 
     if (newCompleted) {
       await _onTaskCompleted(id);
@@ -145,7 +152,7 @@ class TasksRepository {
 
   Future<int> restoreTask(int id) async {
     final db = await _dbHelper.database;
-    return await db.update(
+    final res = await db.update(
       'tasks',
       {
         'is_completed': 0,
@@ -155,6 +162,8 @@ class TasksRepository {
       where: 'id = ?',
       whereArgs: [id],
     );
+    await _dbHelper.recordRowChanged('tasks', id);
+    return res;
   }
 
   Future<int> duplicateTask(int id) async {
@@ -194,6 +203,7 @@ class TasksRepository {
         where: 'id = ?',
         whereArgs: [id],
       );
+      await _dbHelper.recordRowChanged('tasks', id);
       await _onTaskCompleted(id);
     }
     return count;
@@ -205,6 +215,11 @@ class TasksRepository {
     int count = 0;
     for (final id in ids) {
       await deleteTaskReminders(id);
+      await _dbHelper.recordDeletesBeforeDelete(
+        'tasks',
+        where: 'id = ?',
+        whereArgs: [id],
+      );
       count += await db.delete('tasks', where: 'id = ?', whereArgs: [id]);
     }
     return count;
@@ -213,6 +228,11 @@ class TasksRepository {
   Future<int> deleteTask(int id) async {
     final db = await _dbHelper.database;
     await deleteTaskReminders(id);
+    await _dbHelper.recordDeletesBeforeDelete(
+      'tasks',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
     return await db.delete('tasks', where: 'id = ?', whereArgs: [id]);
   }
 
@@ -243,6 +263,7 @@ class TasksRepository {
             where: 'id = ?',
             whereArgs: [task.relatedSkillId],
           );
+          await _dbHelper.recordRowChanged('skills', task.relatedSkillId!);
         }
       }
 
@@ -255,6 +276,7 @@ class TasksRepository {
           limit: 1,
         );
         if (topicRes.isNotEmpty) {
+          final topicId = topicRes.first['id'] as int;
           final currentSolved =
               topicRes.first['problems_solved'] as int? ?? 0;
           await db.update(
@@ -264,8 +286,9 @@ class TasksRepository {
               'updated_at': DateTime.now().toIso8601String(),
             },
             where: 'id = ?',
-            whereArgs: [topicRes.first['id']],
+            whereArgs: [topicId],
           );
+          await _dbHelper.recordRowChanged('placement_topics', topicId);
         }
       }
     } catch (_) {}
@@ -275,9 +298,14 @@ class TasksRepository {
   Future<void> saveTaskReminders(
       int taskId, List<Map<String, dynamic>> reminders) async {
     final db = await _dbHelper.database;
+    await _dbHelper.recordDeletesBeforeDelete(
+      'task_reminders',
+      where: 'task_id = ?',
+      whereArgs: [taskId],
+    );
     await db.delete('task_reminders', where: 'task_id = ?', whereArgs: [taskId]);
     for (final r in reminders) {
-      await db.insert('task_reminders', {
+      final remId = await db.insert('task_reminders', {
         'task_id': taskId,
         'notification_id': r['notification_id'],
         'reminder_date_time': r['reminder_date_time'],
@@ -285,6 +313,7 @@ class TasksRepository {
         'repeat_interval': r['repeat_interval'] ?? 'None',
         'is_triggered': 0,
       });
+      await _dbHelper.recordRowChanged('task_reminders', remId);
     }
   }
 
@@ -330,16 +359,23 @@ class TasksRepository {
 
   Future<int> markTaskReminderTriggered(int reminderId) async {
     final db = await _dbHelper.database;
-    return await db.update(
+    final res = await db.update(
       'task_reminders',
       {'is_triggered': 1},
       where: 'id = ?',
       whereArgs: [reminderId],
     );
+    await _dbHelper.recordRowChanged('task_reminders', reminderId);
+    return res;
   }
 
   Future<int> deleteTaskReminders(int taskId) async {
     final db = await _dbHelper.database;
+    await _dbHelper.recordDeletesBeforeDelete(
+      'task_reminders',
+      where: 'task_id = ?',
+      whereArgs: [taskId],
+    );
     return await db.delete(
       'task_reminders',
       where: 'task_id = ?',
@@ -420,17 +456,23 @@ class TasksRepository {
 
   Future<int> addLearningGoal(LearningGoal goal) async {
     final db = await _dbHelper.database;
-    return await db.insert('learning_goals', goal.toMap());
+    final id = await db.insert('learning_goals', goal.toMap());
+    await _dbHelper.recordRowChanged('learning_goals', id);
+    return id;
   }
 
   Future<int> updateLearningGoal(LearningGoal goal) async {
     final db = await _dbHelper.database;
-    return await db.update(
+    final res = await db.update(
       'learning_goals',
       goal.toMap(),
       where: 'id = ?',
       whereArgs: [goal.id],
     );
+    if (goal.id != null) {
+      await _dbHelper.recordRowChanged('learning_goals', goal.id!);
+    }
+    return res;
   }
 
   Future<int> incrementGoal(int id) async {
@@ -441,7 +483,7 @@ class TasksRepository {
     final goal = LearningGoal.fromMap(goalRes.first);
     final newCount = goal.currentCount + 1;
     final isDone = newCount >= goal.targetCount;
-    return await db.update(
+    final res = await db.update(
       'learning_goals',
       {
         'current_count': newCount,
@@ -450,10 +492,17 @@ class TasksRepository {
       where: 'id = ?',
       whereArgs: [id],
     );
+    await _dbHelper.recordRowChanged('learning_goals', id);
+    return res;
   }
 
   Future<int> deleteLearningGoal(int id) async {
     final db = await _dbHelper.database;
+    await _dbHelper.recordDeletesBeforeDelete(
+      'learning_goals',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
     return await db.delete('learning_goals', where: 'id = ?', whereArgs: [id]);
   }
 }

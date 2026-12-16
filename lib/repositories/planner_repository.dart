@@ -88,27 +88,38 @@ class PlannerRepository {
 
   Future<int> addEvent(PlannerEvent event) async {
     final db = await _dbHelper.database;
-    return await db.insert('planner_events', event.toMap());
+    final id = await db.insert('planner_events', event.toMap());
+    await _dbHelper.recordRowChanged('planner_events', id);
+    return id;
   }
 
   Future<int> updateEvent(PlannerEvent event) async {
     final db = await _dbHelper.database;
-    return await db.update(
+    final res = await db.update(
       'planner_events',
       event.toMap(),
       where: 'id = ?',
       whereArgs: [event.id],
     );
+    if (event.id != null) {
+      await _dbHelper.recordRowChanged('planner_events', event.id!);
+    }
+    return res;
   }
 
   Future<int> deleteEvent(int id) async {
     final db = await _dbHelper.database;
+    await _dbHelper.recordDeletesBeforeDelete(
+      'planner_events',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
     return await db.delete('planner_events', where: 'id = ?', whereArgs: [id]);
   }
 
   Future<int> toggleEventCompleted(int id, bool currentStatus) async {
     final db = await _dbHelper.database;
-    return await db.update(
+    final res = await db.update(
       'planner_events',
       {
         'is_completed': currentStatus ? 0 : 1,
@@ -117,6 +128,8 @@ class PlannerRepository {
       where: 'id = ?',
       whereArgs: [id],
     );
+    await _dbHelper.recordRowChanged('planner_events', id);
+    return res;
   }
 
   Future<int> toggleComplete(int id, bool currentStatus) =>

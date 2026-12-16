@@ -70,8 +70,8 @@ class TasksScreenState extends State<TasksScreen>
     _loadData();
   }
 
-  void reload() {
-    _loadData();
+  void reload({bool silent = false}) {
+    _loadData(silent: silent);
   }
 
   @override
@@ -82,8 +82,10 @@ class TasksScreenState extends State<TasksScreen>
     super.dispose();
   }
 
-  Future<void> _loadData() async {
-    setState(() => _isLoading = true);
+  Future<void> _loadData({bool silent = false}) async {
+    if (!silent) {
+      setState(() => _isLoading = true);
+    }
     await TaskReminderService().processTriggeredReminders();
     final tasks = await _repository.getAllTasks(
       category: _selectedCategory,

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/constants/app_colors.dart';
@@ -8,6 +9,7 @@ import '../../../core/widgets/confirm_dialog.dart';
 import '../../../core/widgets/pulsing_dot.dart';
 import '../../../models/project.dart';
 import '../../../repositories/projects_repository.dart';
+import '../../../services/sync_event_bus.dart';
 import 'add_edit_project_screen.dart';
 import 'project_detail_screen.dart';
 import '../../portfolio/screens/public_portfolio_screen.dart';
@@ -26,6 +28,7 @@ class ProjectsScreenState extends State<ProjectsScreen> {
   List<Project> _projects = [];
   bool _isLoading = true;
   String _selectedStatus = 'All';
+  StreamSubscription<Set<String>>? _syncSub;
 
   final List<String> _statusFilters = [
     'All',
@@ -39,28 +42,38 @@ class ProjectsScreenState extends State<ProjectsScreen> {
   void initState() {
     super.initState();
     _loadProjects();
+    _syncSub = SyncEventBus.instance.onTablesChanged.listen((tables) {
+      if (tables.contains('projects') && mounted) {
+        _loadProjects(silent: true);
+      }
+    });
   }
 
-  void reload() {
-    _loadProjects();
+  void reload({bool silent = false}) {
+    _loadProjects(silent: silent);
   }
 
   @override
   void dispose() {
+    _syncSub?.cancel();
     _searchController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadProjects() async {
-    setState(() => _isLoading = true);
+  Future<void> _loadProjects({bool silent = false}) async {
+    if (!silent) {
+      setState(() => _isLoading = true);
+    }
     final results = await _repository.getAllProjects(
       status: _selectedStatus,
       searchQuery: _searchController.text,
     );
-    setState(() {
-      _projects = results;
-      _isLoading = false;
-    });
+    if (mounted) {
+      setState(() {
+        _projects = results;
+        _isLoading = false;
+      });
+    }
   }
 
   Future<void> _addProject() async {

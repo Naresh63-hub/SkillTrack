@@ -87,22 +87,33 @@ class CertificatesRepository {
   Future<int> addCertificate(Certificate certificate) async {
     final db = await _dbHelper.database;
     await StreakCalculator.recordTodayActive();
-    return await db.insert('certificates', certificate.toMap());
+    final id = await db.insert('certificates', certificate.toMap());
+    await _dbHelper.recordRowChanged('certificates', id);
+    return id;
   }
 
   Future<int> updateCertificate(Certificate certificate) async {
     final db = await _dbHelper.database;
     await StreakCalculator.recordTodayActive();
-    return await db.update(
+    final res = await db.update(
       'certificates',
       certificate.toMap(),
       where: 'id = ?',
       whereArgs: [certificate.id],
     );
+    if (certificate.id != null) {
+      await _dbHelper.recordRowChanged('certificates', certificate.id!);
+    }
+    return res;
   }
 
   Future<int> deleteCertificate(int id) async {
     final db = await _dbHelper.database;
+    await _dbHelper.recordDeletesBeforeDelete(
+      'certificates',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
     return await db.delete('certificates', where: 'id = ?', whereArgs: [id]);
   }
 

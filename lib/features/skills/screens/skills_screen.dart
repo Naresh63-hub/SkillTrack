@@ -35,8 +35,8 @@ class SkillsScreenState extends State<SkillsScreen> {
     _loadSkills();
   }
 
-  void reload() {
-    _loadSkills();
+  void reload({bool silent = false}) {
+    _loadSkills(silent: silent);
   }
 
   @override
@@ -45,17 +45,21 @@ class SkillsScreenState extends State<SkillsScreen> {
     super.dispose();
   }
 
-  Future<void> _loadSkills() async {
-    setState(() => _isLoading = true);
+  Future<void> _loadSkills({bool silent = false}) async {
+    if (!silent) {
+      setState(() => _isLoading = true);
+    }
     final results = await _repository.getAllSkills(
       category: _selectedCategory,
       searchQuery: _searchController.text,
       sortBy: _sortBy,
     );
-    setState(() {
-      _skills = results;
-      _isLoading = false;
-    });
+    if (mounted) {
+      setState(() {
+        _skills = results;
+        _isLoading = false;
+      });
+    }
   }
 
   Future<void> _addSkill() async {
