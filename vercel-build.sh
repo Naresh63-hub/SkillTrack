@@ -25,9 +25,15 @@ flutter pub get
 echo "[*] Compiling hardened Flutter Web release (no embedded secrets)..."
 flutter build web --release
 
-# 6. Ensure sqlite3.wasm is in build/web
+# 6. Ensure sqlite3.wasm and optional Vercel APK/manifest are in build/web
 if [ -f "web/sqlite3.wasm" ]; then
   cp web/sqlite3.wasm build/web/sqlite3.wasm
+fi
+if [ -f "web/SkillTrack-latest.apk" ]; then
+  cp web/SkillTrack-latest.apk build/web/SkillTrack-latest.apk
+fi
+if [ -f "web/app-version.json" ]; then
+  cp web/app-version.json build/web/app-version.json
 fi
 
 echo "=== Build Complete! Hardened output directory: build/web ==="

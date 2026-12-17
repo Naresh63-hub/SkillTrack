@@ -1,7 +1,7 @@
 name: skilltrack
 description: "SkillTrack — Student Skills & Placement Tracker. A comprehensive offline-first career development Flutter application for college students."
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -21,7 +21,6 @@ dependencies:
   # File & Path handling
   file_picker: ^8.3.7
   path_provider: ^2.1.5
-  image_picker: ^1.1.2
 
   # Analytics & Visualization
   fl_chart: ^0.70.2

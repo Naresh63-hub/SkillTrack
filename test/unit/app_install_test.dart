@@ -23,6 +23,8 @@ void main() {
       expect(AppInstallService.githubReleasesApiUrl, startsWith('https://'));
       expect(AppInstallService.directHostedApkUrl, startsWith('https://'));
       expect(AppInstallService.directHostedApkUrl, endsWith('.apk'));
+      expect(AppInstallService.vercelVersionManifestUrl, startsWith('https://'));
+      expect(AppInstallService.vercelVersionManifestUrl, endsWith('.json'));
       expect(AppInstallService.liveWebUrl, startsWith('https://'));
 
       expect(Uri.parse(AppInstallService.directApkUrl).isAbsolute, isTrue);
@@ -142,6 +144,132 @@ void main() {
         ignoreDismissed: true,
       );
       expect(forced!.isUpdateAvailable, isTrue);
+    });
+
+    test(
+        'checkForAppUpdate detects Vercel direct APK with app-version.json manifest',
+        () async {
+      final mockClient = MockClient((request) async {
+        final url = request.url.toString();
+        if (url == AppInstallService.vercelVersionManifestUrl) {
+          return http.Response(
+            jsonEncode({
+              'version': '1.1.0',
+              'apkUrl': AppInstallService.directHostedApkUrl,
+              'fileName': 'SkillTrack-latest.apk',
+              'sizeBytes': 26214400,
+              'releaseNotes': 'Vercel direct release',
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (url == AppInstallService.directHostedApkUrl &&
+            request.method == 'HEAD') {
+          return http.Response(
+            '',
+            200,
+            headers: {
+              'content-type': 'application/vnd.android.package-archive',
+              'content-length': '26214400',
+            },
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final info = await service.checkForAppUpdate(
+        client: mockClient,
+        ignoreDismissed: true,
+      );
+      expect(info, isNotNull);
+      expect(info!.source, equals('direct'));
+      expect(info.version, equals('1.1.0'));
+      expect(info.apkUrl, equals(AppInstallService.directHostedApkUrl));
+      expect(info.isUpdateAvailable, isTrue);
+    });
+
+    test(
+        'checkForAppUpdate rejects Vercel HTML fallback when APK is not uploaded',
+        () async {
+      final mockClient = MockClient((request) async {
+        final url = request.url.toString();
+        if (url == AppInstallService.vercelVersionManifestUrl ||
+            url == AppInstallService.directHostedApkUrl) {
+          return http.Response(
+            '<!doctype html><html><body>SPA fallback</body></html>',
+            200,
+            headers: {
+              'content-type': 'text/html; charset=utf-8',
+              'content-length': '150000',
+            },
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final info = await service.checkForAppUpdate(
+        client: mockClient,
+        ignoreDismissed: true,
+      );
+      expect(info, isNull);
+    });
+
+    test(
+        'checkForAppUpdate prefers Vercel direct APK when version equals GitHub Release',
+        () async {
+      final mockClient = MockClient((request) async {
+        final url = request.url.toString();
+        if (url == AppInstallService.vercelVersionManifestUrl) {
+          return http.Response(
+            jsonEncode({
+              'version': '1.4.0',
+              'apkUrl': AppInstallService.directHostedApkUrl,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (url == AppInstallService.directHostedApkUrl &&
+            request.method == 'HEAD') {
+          return http.Response(
+            '',
+            200,
+            headers: {
+              'content-type': 'application/vnd.android.package-archive',
+              'content-length': '22000000',
+            },
+          );
+        }
+        if (url == AppInstallService.githubReleasesApiUrl) {
+          return http.Response(
+            jsonEncode([
+              {
+                'draft': false,
+                'tag_name': 'v1.4.0',
+                'assets': [
+                  {
+                    'name': 'app-release.apk',
+                    'browser_download_url': AppInstallService.directApkUrl,
+                    'size': 22000000,
+                  }
+                ],
+              }
+            ]),
+            200,
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final info = await service.checkForAppUpdate(
+        client: mockClient,
+        ignoreDismissed: true,
+      );
+      expect(info, isNotNull);
+      expect(info!.source, equals('direct'));
+      expect(info.apkUrl, equals(AppInstallService.directHostedApkUrl));
+      expect(info.version, equals('1.4.0'));
     });
   });
 }

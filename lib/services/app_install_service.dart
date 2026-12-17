@@ -66,7 +66,7 @@ class AppInstallService {
   AppInstallService._();
   static final AppInstallService instance = AppInstallService._();
 
-  static const String currentAppVersion = '1.0.0';
+  static const String currentAppVersion = '1.0.1';
 
   static const String directApkUrl =
       'https://github.com/Naresh63-hub/SkillTrack/releases/latest/download/app-release.apk';
@@ -78,6 +78,8 @@ class AppInstallService {
       'https://api.github.com/repos/Naresh63-hub/SkillTrack/releases?per_page=10';
   static const String directHostedApkUrl =
       'https://skill-track-ashy.vercel.app/SkillTrack-latest.apk';
+  static const String vercelVersionManifestUrl =
+      'https://skill-track-ashy.vercel.app/app-version.json';
   static const String liveWebUrl = 'https://skill-track-ashy.vercel.app';
 
   static const MethodChannel _methodChannel =
@@ -190,7 +192,8 @@ class AppInstallService {
     return null;
   }
 
-  /// Checks GitHub Releases API (and optional direct hosted APK) for the newest `.apk`.
+  /// Checks both the Vercel direct APK (`app-version.json` + `HEAD` check)
+  /// and GitHub Releases API for the newest valid `.apk`.
   Future<AppUpdateInfo?> checkForAppUpdate({
     http.Client? client,
     bool ignoreDismissed = false,
@@ -199,53 +202,28 @@ class AppInstallService {
     final shouldCloseClient = client == null;
     try {
       final installedVersion = await getCurrentAppVersion();
+      final results = await Future.wait<AppUpdateInfo?>([
+        _checkDirectVercelApk(
+          httpClient,
+          installedVersion: installedVersion,
+        ),
+        _checkGitHubReleaseApk(
+          httpClient,
+          installedVersion: installedVersion,
+        ),
+      ]);
+
+      final directLatest = results[0];
+      final githubLatest = results[1];
       AppUpdateInfo? latest;
 
-      try {
-        final response = await httpClient.get(
-          Uri.parse(githubReleasesApiUrl),
-          headers: const {
-            'Accept': 'application/vnd.github+json',
-            'User-Agent': 'SkillTrack-App',
-          },
-        ).timeout(const Duration(seconds: 8));
-
-        if (response.statusCode == 200) {
-          final decoded = jsonDecode(response.body);
-          if (decoded is List) {
-            latest = parseGitHubReleases(
-              decoded,
-              currentVersion: installedVersion,
-            );
-          }
-        }
-      } catch (_) {}
-
-      // Fallback check: direct hosted APK on Vercel if GitHub releases had none
-      if (latest == null) {
-        try {
-          final headRes = await httpClient
-              .head(Uri.parse(directHostedApkUrl))
-              .timeout(const Duration(seconds: 5));
-          final contentType =
-              (headRes.headers['content-type'] ?? '').toLowerCase();
-          final contentLength =
-              int.tryParse(headRes.headers['content-length'] ?? '');
-          if (headRes.statusCode >= 200 &&
-              headRes.statusCode < 300 &&
-              !contentType.contains('text/html') &&
-              (contentLength == null || contentLength >= 100 * 1024)) {
-            latest = AppUpdateInfo(
-              version: installedVersion,
-              tagName: 'latest',
-              apkUrl: directHostedApkUrl,
-              fileName: 'SkillTrack-latest.apk',
-              fileSizeBytes: contentLength,
-              source: 'direct',
-              isUpdateAvailable: false,
-            );
-          }
-        } catch (_) {}
+      if (directLatest != null && githubLatest != null) {
+        final cmp = compareSemver(directLatest.version, githubLatest.version);
+        // Prefer Vercel direct APK when its version is newer or equal,
+        // or on Web where same-origin `<a download>` avoids cross-origin limits.
+        latest = (cmp >= 0 || kIsWeb) ? directLatest : githubLatest;
+      } else {
+        latest = directLatest ?? githubLatest;
       }
 
       if (latest == null) return null;
@@ -277,6 +255,107 @@ class AppInstallService {
         httpClient.close();
       }
     }
+  }
+
+  Future<AppUpdateInfo?> _checkGitHubReleaseApk(
+    http.Client httpClient, {
+    required String installedVersion,
+  }) async {
+    try {
+      final response = await httpClient.get(
+        Uri.parse(githubReleasesApiUrl),
+        headers: const {
+          'Accept': 'application/vnd.github+json',
+          'User-Agent': 'SkillTrack-App',
+        },
+      ).timeout(const Duration(seconds: 8));
+
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body);
+        if (decoded is List) {
+          return parseGitHubReleases(
+            decoded,
+            currentVersion: installedVersion,
+          );
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<AppUpdateInfo?> _checkDirectVercelApk(
+    http.Client httpClient, {
+    required String installedVersion,
+  }) async {
+    String? manifestVersion;
+    var targetApkUrl = directHostedApkUrl;
+    var fileName = 'SkillTrack-latest.apk';
+    int? manifestSizeBytes;
+    String? notes;
+
+    try {
+      final manifestRes = await httpClient
+          .get(Uri.parse(vercelVersionManifestUrl))
+          .timeout(const Duration(seconds: 4));
+      final manifestType =
+          (manifestRes.headers['content-type'] ?? '').toLowerCase();
+      if (manifestRes.statusCode == 200 && !manifestType.contains('text/html')) {
+        final decoded = jsonDecode(manifestRes.body);
+        if (decoded is Map) {
+          final rawVer = decoded['version']?.toString().trim();
+          if (rawVer != null && rawVer.isNotEmpty) {
+            manifestVersion = rawVer.startsWith('v') || rawVer.startsWith('V')
+                ? rawVer.substring(1)
+                : rawVer;
+          }
+          final rawApk = decoded['apkUrl']?.toString().trim();
+          if (rawApk != null &&
+              rawApk.startsWith('https://') &&
+              rawApk.toLowerCase().endsWith('.apk')) {
+            targetApkUrl = rawApk;
+          }
+          final rawName = decoded['fileName']?.toString().trim();
+          if (rawName != null && rawName.isNotEmpty) {
+            fileName = rawName;
+          }
+          final rawSize = decoded['sizeBytes'];
+          manifestSizeBytes = rawSize is int
+              ? rawSize
+              : int.tryParse(rawSize?.toString() ?? '');
+          final rawNotes = decoded['releaseNotes']?.toString().trim();
+          if (rawNotes != null && rawNotes.isNotEmpty) {
+            notes = rawNotes;
+          }
+        }
+      }
+    } catch (_) {}
+
+    try {
+      final headRes = await httpClient
+          .head(Uri.parse(targetApkUrl))
+          .timeout(const Duration(seconds: 5));
+      final contentType = (headRes.headers['content-type'] ?? '').toLowerCase();
+      final contentLength =
+          int.tryParse(headRes.headers['content-length'] ?? '');
+      if (headRes.statusCode >= 200 &&
+          headRes.statusCode < 300 &&
+          !contentType.contains('text/html') &&
+          (contentLength == null || contentLength >= 100 * 1024)) {
+        final resolvedVersion = manifestVersion ?? installedVersion;
+        return AppUpdateInfo(
+          version: resolvedVersion,
+          tagName: manifestVersion != null ? 'v$manifestVersion' : 'latest',
+          apkUrl: targetApkUrl,
+          fileName: fileName,
+          fileSizeBytes: contentLength ?? manifestSizeBytes,
+          releaseNotes: notes,
+          source: 'direct',
+          isUpdateAvailable: manifestVersion != null &&
+              compareSemver(manifestVersion, installedVersion) > 0,
+        );
+      }
+    } catch (_) {}
+    return null;
   }
 
   /// Remembers a dismissed update version for 24 hours.
