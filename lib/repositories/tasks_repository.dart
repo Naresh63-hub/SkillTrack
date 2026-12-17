@@ -334,6 +334,64 @@ class TasksRepository {
     );
   }
 
+  Future<List<Map<String, dynamic>>> getUpcomingTaskReminders() async {
+    final db = await _dbHelper.database;
+    return await db.rawQuery(
+      '''
+      SELECT tr.id AS reminder_id,
+             tr.task_id,
+             tr.notification_id,
+             tr.reminder_date_time,
+             tr.minutes_before,
+             tr.repeat_interval,
+             t.title,
+             t.description,
+             t.category,
+             t.due_date,
+             t.due_time
+      FROM task_reminders tr
+      JOIN tasks t ON t.id = tr.task_id
+      WHERE tr.is_triggered = 0
+        AND t.is_completed = 0
+        AND t.status != 'Cancelled'
+      ORDER BY tr.reminder_date_time ASC
+      ''',
+    );
+  }
+
+  Future<void> updateTaskReminderTime(
+    int reminderId, {
+    required DateTime reminderDateTime,
+    required int notificationId,
+  }) async {
+    final db = await _dbHelper.database;
+    await db.update(
+      'task_reminders',
+      {
+        'reminder_date_time': reminderDateTime.toIso8601String(),
+        'notification_id': notificationId,
+        'is_triggered': 0,
+      },
+      where: 'id = ?',
+      whereArgs: [reminderId],
+    );
+    await _dbHelper.recordRowChanged('task_reminders', reminderId);
+  }
+
+  Future<int> deleteTaskReminderById(int reminderId) async {
+    final db = await _dbHelper.database;
+    await _dbHelper.recordDeletesBeforeDelete(
+      'task_reminders',
+      where: 'id = ?',
+      whereArgs: [reminderId],
+    );
+    return await db.delete(
+      'task_reminders',
+      where: 'id = ?',
+      whereArgs: [reminderId],
+    );
+  }
+
   Future<List<Map<String, dynamic>>> getDueTaskReminders() async {
     final db = await _dbHelper.database;
     return await db.rawQuery(

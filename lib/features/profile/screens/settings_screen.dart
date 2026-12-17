@@ -406,7 +406,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     children: [
                       ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primaryPurple,
+                          backgroundColor: AppColors.brightAccent,
                           foregroundColor: Colors.white,
                         ),
                         icon: const Icon(Icons.get_app_rounded, size: 18),
@@ -415,7 +415,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.lightPurple,
+                          foregroundColor: AppColors.primaryPurple,
                           side:
                               const BorderSide(color: AppColors.primaryPurple),
                         ),
@@ -468,6 +468,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         isAuth
                             ? (user.email ?? 'Authenticated Student')
                             : 'Guest / Offline Mode',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: AppColors.primaryText,
                           fontSize: 13.5,

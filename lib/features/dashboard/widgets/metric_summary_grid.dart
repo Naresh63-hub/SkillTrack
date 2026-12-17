@@ -61,7 +61,7 @@ class MetricSummaryGrid extends StatelessWidget {
               subtitle: 'Portfolio items',
               icon: Icons.folder_special_rounded,
               iconColor: AppColors.lightPurple,
-              onTap: () => onNavigateTab?.call(2), // Portfolio tab
+              onTap: () => onNavigateTab?.call(2), // Tasks & Projects
             ),
             StatCard(
               title: 'Pending Tasks',
@@ -69,7 +69,7 @@ class MetricSummaryGrid extends StatelessWidget {
               subtitle: 'To accomplish',
               icon: Icons.pending_actions_rounded,
               iconColor: AppColors.warning,
-              onTap: () => onNavigateTab?.call(3), // Tasks tab
+              onTap: () => onNavigateTab?.call(2), // Tasks tab
             ),
             StatCard(
               title: 'Completed Tasks',
@@ -77,7 +77,7 @@ class MetricSummaryGrid extends StatelessWidget {
               subtitle: 'Done',
               icon: Icons.task_alt_rounded,
               iconColor: AppColors.success,
-              onTap: () => onNavigateTab?.call(3), // Tasks tab
+              onTap: () => onNavigateTab?.call(2), // Tasks tab
             ),
             StatCard(
               title: 'Placement Prep',
@@ -85,7 +85,7 @@ class MetricSummaryGrid extends StatelessWidget {
               subtitle: 'Readiness rate',
               icon: Icons.school_rounded,
               iconColor: const Color(0xFFC084FC),
-              onTap: () => onNavigateTab?.call(4), // Placement tab
+              onTap: () => onNavigateTab?.call(3), // Placement tab
             ),
           ],
         );

@@ -84,13 +84,14 @@ Future<void> _initializeBackgroundServices() async {
       await NotificationService.instance
           .requestPermissions()
           .catchError((_) => false);
+      await TaskReminderService()
+          .rescheduleAllPendingReminders()
+          .catchError((_) {});
+      TaskReminderService().startRealtimeMonitor();
     }).catchError((_) {}),
   );
 
   unawaited(
     RecurringTaskRepository().generatePendingTasks().catchError((_) => 0),
-  );
-  unawaited(
-    TaskReminderService().processTriggeredReminders().catchError((_) {}),
   );
 }

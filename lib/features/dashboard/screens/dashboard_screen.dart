@@ -1277,23 +1277,29 @@ class DashboardScreenState extends State<DashboardScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  const Icon(Icons.checklist_rtl_rounded,
-                      color: AppColors.primaryPurple, size: 20),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Today\'s Tasks ($pendingCount pending)',
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.primaryText,
+              Expanded(
+                child: Row(
+                  children: [
+                    const Icon(Icons.checklist_rtl_rounded,
+                        color: AppColors.primaryPurple, size: 20),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'Today\'s Tasks ($pendingCount pending)',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.primaryText,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
               InkWell(
                 onTap: () => widget.onNavigateTab?.call(2), // Tasks tab
                 child: const Text(

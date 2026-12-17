@@ -239,27 +239,32 @@ class _CodingPrepScreenState extends State<CodingPrepScreen> {
               border: Border.all(color: AppColors.border, width: 1),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  _buildHeaderMetric(
-                    'Total Solved',
-                    '$totalSolved',
-                    const Color(0xFF10B981),
-                    Icons.check_circle_outline_rounded,
+                  Expanded(
+                    child: _buildHeaderMetric(
+                      'Total Solved',
+                      '$totalSolved',
+                      const Color(0xFF10B981),
+                      Icons.check_circle_outline_rounded,
+                    ),
                   ),
                   Container(width: 1, height: 36, color: AppColors.border),
-                  _buildHeaderMetric(
-                    'Attempted',
-                    '$totalAttempted',
-                    const Color(0xFF3B82F6),
-                    Icons.pending_actions_rounded,
+                  Expanded(
+                    child: _buildHeaderMetric(
+                      'Attempted',
+                      '$totalAttempted',
+                      const Color(0xFF3B82F6),
+                      Icons.pending_actions_rounded,
+                    ),
                   ),
                   Container(width: 1, height: 36, color: AppColors.border),
-                  _buildHeaderMetric(
-                    'Topics Tracked',
-                    '${_topics.length}',
-                    AppColors.primaryPurple,
-                    Icons.auto_stories_rounded,
+                  Expanded(
+                    child: _buildHeaderMetric(
+                      'Topics Tracked',
+                      '${_topics.length}',
+                      AppColors.primaryPurple,
+                      Icons.auto_stories_rounded,
+                    ),
                   ),
                 ],
               ),

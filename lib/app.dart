@@ -18,6 +18,7 @@ import 'features/skills/screens/career_roadmaps_screen.dart';
 import 'features/resume/screens/resume_screen.dart';
 import 'features/portfolio/screens/public_portfolio_screen.dart';
 import 'services/navigation_state_service.dart';
+import 'services/task_reminder_service.dart';
 
 class SkillTrackApp extends StatelessWidget {
   final Widget? initialHome;
@@ -110,9 +111,11 @@ class _MainNavigationShellState extends State<MainNavigationShell>
       GlobalKey<PlacementScreenState>();
 
   StreamSubscription<Set<String>>? _syncSub;
+  StreamSubscription<RealtimeAlarmEvent>? _alarmSub;
   Timer? _syncDebounce;
   final Set<String> _pendingChangedTables = {};
   final Set<int> _activatedTabs = {};
+  int? _activeAlarmReminderId;
 
   @override
   void initState() {
@@ -126,6 +129,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
       _syncDebounce?.cancel();
       _syncDebounce = Timer(const Duration(milliseconds: 220), _applyLiveUiRefresh);
     });
+    _alarmSub = TaskReminderService().alarmStream.listen(_showRealtimeAlarmDialog);
   }
 
   void _applyLiveUiRefresh() {
@@ -206,27 +210,146 @@ class _MainNavigationShellState extends State<MainNavigationShell>
       NavigationStateService.instance.recordAppBackgrounded();
     } else if (state == AppLifecycleState.resumed) {
       CloudSyncService.instance.syncIfStale();
+      TaskReminderService().processTriggeredReminders();
     }
+  }
+
+  Future<void> _showRealtimeAlarmDialog(RealtimeAlarmEvent alarm) async {
+    if (!mounted || _activeAlarmReminderId == alarm.reminderId) return;
+    _activeAlarmReminderId = alarm.reminderId;
+
+    HapticFeedback.heavyImpact();
+    SystemSound.play(SystemSoundType.alert);
+
+    final timeStr =
+        '${alarm.scheduledAt.hour.toString().padLeft(2, '0')}:${alarm.scheduledAt.minute.toString().padLeft(2, '0')}';
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.cardBackground,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: const BorderSide(color: AppColors.primaryPurple, width: 1.5),
+        ),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: AppColors.primaryPurple.withValues(alpha: 0.14),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.alarm_on_rounded,
+                color: AppColors.primaryPurple,
+                size: 24,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    alarm.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.primaryText,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Text(
+                    'Scheduled for $timeStr',
+                    style: const TextStyle(
+                      color: AppColors.primaryPurple,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          alarm.description?.isNotEmpty == true
+              ? alarm.description!
+              : 'Your real-time SkillTrack alarm reminder is ringing.',
+          style: const TextStyle(color: AppColors.secondaryText, fontSize: 13.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              Navigator.of(ctx).pop();
+              if (alarm.reminderId > 0) {
+                await TaskReminderService().snoozeReminder(
+                  taskId: alarm.taskId,
+                  reminderId: alarm.reminderId,
+                  minutes: 10,
+                );
+              } else {
+                await TaskReminderService().snoozeTaskAlarm(
+                  alarm.taskId,
+                  minutes: 10,
+                );
+              }
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Snoozed for 10 minutes')),
+                );
+              }
+            },
+            child: const Text('Snooze 10m'),
+          ),
+          if (alarm.taskId > 0)
+            TextButton(
+              onPressed: () async {
+                Navigator.of(ctx).pop();
+                await TaskReminderService().completeTaskFromAlarm(alarm.taskId);
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Task marked as completed!')),
+                  );
+                }
+              },
+              child: const Text(
+                'Mark Done',
+                style: TextStyle(color: AppColors.success),
+              ),
+            ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primaryPurple,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Dismiss'),
+          ),
+        ],
+      ),
+    );
+
+    _activeAlarmReminderId = null;
   }
 
   @override
   void dispose() {
     _syncDebounce?.cancel();
     _syncSub?.cancel();
+    _alarmSub?.cancel();
+    TaskReminderService().stopRealtimeMonitor();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   void _onTabSelected(int index) {
     HapticFeedback.selectionClick();
-    int effectiveIndex = index;
-    // Backward compatibility for legacy 5-tab calls
-    if (effectiveIndex == 4) {
-      effectiveIndex = 3; // Placement
-    } else if (effectiveIndex == 3) {
-      effectiveIndex = 2; // Tasks
-    }
-    final clamped = effectiveIndex.clamp(0, 3);
+    final clamped = index.clamp(0, 3);
     final wasAlreadyActivated = _activatedTabs.contains(clamped);
     setState(() {
       _currentIndex = clamped;
@@ -256,9 +379,7 @@ class _MainNavigationShellState extends State<MainNavigationShell>
               key: _dashboardKey,
               onNavigateTab: (index) {
                 if (index == 4) {
-                  _onTabSelected(3);
-                } else if (index == 3) {
-                  _onTabSelected(2);
+                  _onTabSelected(3); // Legacy Placement index
                 } else {
                   _onTabSelected(index);
                 }

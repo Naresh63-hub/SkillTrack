@@ -1,7 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:skilltrack/core/database/database_helper.dart';
 import 'package:skilltrack/core/notifications/notification_service.dart';
 import 'package:skilltrack/models/task_model.dart';
 import 'package:skilltrack/models/planner_event.dart';
+import 'package:skilltrack/repositories/tasks_repository.dart';
+import 'package:skilltrack/services/task_reminder_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -102,6 +106,59 @@ void main() {
         reminderMinutesBefore: 1440,
       );
       expect(e2.reminderLabel, '1 day early');
+    });
+
+    test('scheduleQuickAlarm persists upcoming alarm and processTriggeredReminders emits RealtimeAlarmEvent',
+        () async {
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfi;
+      await DatabaseHelper.instance.clearAllData();
+
+      final tasksRepo = TasksRepository();
+      final reminderService = TaskReminderService(tasksRepo: tasksRepo);
+      final alarmTime = DateTime.now().add(const Duration(minutes: 10));
+
+      final taskId = await reminderService.scheduleQuickAlarm(
+        title: 'DSA Live Mock',
+        alarmTime: alarmTime,
+        notes: 'Arrays & Trees',
+      );
+      expect(taskId, greaterThan(0));
+
+      final upcoming = await tasksRepo.getUpcomingTaskReminders();
+      expect(upcoming.any((r) => r['title'] == 'DSA Live Mock'), isTrue);
+
+      // Update reminder to 10 seconds ago so real-time monitor fires it immediately
+      final row = upcoming.firstWhere((r) => r['title'] == 'DSA Live Mock');
+      final remId = (row['reminder_id'] as num).toInt();
+      final notifId = (row['notification_id'] as num).toInt();
+      await tasksRepo.updateTaskReminderTime(
+        remId,
+        reminderDateTime: DateTime.now().subtract(const Duration(seconds: 10)),
+        notificationId: notifId,
+      );
+
+      final firedFuture = reminderService.alarmStream
+          .firstWhere((e) => e.taskId == taskId);
+      await reminderService.processTriggeredReminders();
+
+      final fired = await firedFuture.timeout(const Duration(seconds: 3));
+      expect(fired.title, equals('DSA Live Mock'));
+      expect(fired.reminderId, equals(remId));
+
+      // Verify Snooze re-queues into upcoming alarms
+      await reminderService.snoozeReminder(
+        taskId: taskId,
+        reminderId: remId,
+        minutes: 10,
+      );
+      final snoozed = await tasksRepo.getUpcomingTaskReminders();
+      expect(snoozed.any((r) => r['reminder_id'] == remId), isTrue);
+
+      // Clean up
+      await reminderService.completeTaskFromAlarm(taskId);
+      final afterDone = await tasksRepo.getUpcomingTaskReminders();
+      expect(afterDone.any((r) => r['task_id'] == taskId), isFalse);
     });
   });
 }

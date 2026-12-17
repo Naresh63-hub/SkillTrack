@@ -1,9 +1,15 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/notifications/notification_service.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/confirm_dialog.dart';
 import '../../../models/app_notification.dart';
 import '../../../repositories/app_notification_repository.dart';
+import '../../../repositories/tasks_repository.dart';
+import '../../../services/sync_event_bus.dart';
+import '../../../services/task_reminder_service.dart';
 
 class NotificationCenterScreen extends StatefulWidget {
   const NotificationCenterScreen({super.key});
@@ -15,9 +21,20 @@ class NotificationCenterScreen extends StatefulWidget {
 
 class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
   final AppNotificationRepository _repo = AppNotificationRepository();
+  final TasksRepository _tasksRepo = TasksRepository();
+  final TaskReminderService _reminderService = TaskReminderService();
+
   List<AppNotification> _notifications = [];
+  List<Map<String, dynamic>> _upcomingAlarms = [];
+  NotificationPermissionStatus _permissionStatus =
+      const NotificationPermissionStatus(
+    notificationsAllowed: true,
+    exactAlarmsAllowed: true,
+  );
   bool _isLoading = true;
   String _selectedCategory = 'All';
+  StreamSubscription<Set<String>>? _syncSub;
+  Timer? _countdownTimer;
 
   final List<String> _categories = [
     'All',
@@ -35,18 +52,253 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
   void initState() {
     super.initState();
     _loadNotifications();
+    _syncSub = SyncEventBus.instance.onTablesChanged.listen((tables) {
+      if (tables.contains('notifications') ||
+          tables.contains('task_reminders') ||
+          tables.contains('tasks')) {
+        _loadNotifications();
+      }
+    });
+    _countdownTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted && _upcomingAlarms.isNotEmpty) {
+        setState(() {});
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _syncSub?.cancel();
+    _countdownTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadNotifications() async {
-    setState(() => _isLoading = true);
+    if (_notifications.isEmpty && _upcomingAlarms.isEmpty) {
+      setState(() => _isLoading = true);
+    }
     final list = await _repo.getAllNotifications(
       category: _selectedCategory == 'All' ? null : _selectedCategory,
     );
+    List<Map<String, dynamic>> upcoming = [];
+    try {
+      upcoming = await _tasksRepo.getUpcomingTaskReminders();
+    } catch (_) {}
+    final perms = await NotificationService.instance.getPermissionStatus();
     if (mounted) {
       setState(() {
         _notifications = list;
+        _upcomingAlarms = upcoming;
+        _permissionStatus = perms;
         _isLoading = false;
       });
+    }
+  }
+
+  String _formatCountdown(String? iso) {
+    final dt = iso != null ? DateTime.tryParse(iso) : null;
+    if (dt == null) return '';
+    final diff = dt.difference(DateTime.now());
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    if (diff.isNegative) return 'Due now ($hh:$mm)';
+    if (diff.inMinutes < 1) return 'In <1 min ($hh:$mm)';
+    if (diff.inMinutes < 60) return 'In ${diff.inMinutes}m ($hh:$mm)';
+    if (diff.inHours < 24) {
+      return 'In ${diff.inHours}h ${diff.inMinutes % 60}m ($hh:$mm)';
+    }
+    return 'In ${diff.inDays}d ($hh:$mm)';
+  }
+
+  Future<void> _openQuickAlarmDialog() async {
+    final titleCtrl = TextEditingController();
+    final notesCtrl = TextEditingController();
+    DateTime targetTime = DateTime.now().add(const Duration(minutes: 15));
+    int selectedPresetMinutes = 15;
+
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final hh = targetTime.hour.toString().padLeft(2, '0');
+          final mm = targetTime.minute.toString().padLeft(2, '0');
+          return AlertDialog(
+            backgroundColor: AppColors.cardBackground,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: const BorderSide(color: AppColors.border),
+            ),
+            title: const Row(
+              children: [
+                Icon(Icons.alarm_add_rounded,
+                    color: AppColors.primaryPurple, size: 22),
+                SizedBox(width: 8),
+                Text(
+                  'Set Real-Time Alarm',
+                  style: TextStyle(
+                    color: AppColors.primaryText,
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: titleCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Alarm Title',
+                      hintText: 'e.g., DSA Practice / Mock Interview',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: notesCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Notes (optional)',
+                      hintText: 'Topics or instructions',
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Quick Timer Presets',
+                    style: TextStyle(
+                      color: AppColors.secondaryText,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final mins in const [1, 5, 15, 30, 60])
+                        ChoiceChip(
+                          label: Text(mins == 60 ? '1 hr' : '$mins min'),
+                          selected: selectedPresetMinutes == mins,
+                          onSelected: (_) {
+                            setDialogState(() {
+                              selectedPresetMinutes = mins;
+                              targetTime =
+                                  DateTime.now().add(Duration(minutes: mins));
+                            });
+                          },
+                        ),
+                      ActionChip(
+                        avatar: const Icon(Icons.schedule_rounded, size: 16),
+                        label: const Text('Pick Time'),
+                        onPressed: () async {
+                          final pickedDate = await showDatePicker(
+                            context: ctx,
+                            initialDate: targetTime,
+                            firstDate: DateTime.now(),
+                            lastDate:
+                                DateTime.now().add(const Duration(days: 365)),
+                          );
+                          if (pickedDate == null || !ctx.mounted) return;
+                          final pickedTime = await showTimePicker(
+                            context: ctx,
+                            initialTime: TimeOfDay.fromDateTime(targetTime),
+                          );
+                          if (pickedTime == null) return;
+                          setDialogState(() {
+                            selectedPresetMinutes = -1;
+                            targetTime = DateTime(
+                              pickedDate.year,
+                              pickedDate.month,
+                              pickedDate.day,
+                              pickedTime.hour,
+                              pickedTime.minute,
+                            );
+                          });
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: AppColors.secondaryCard,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.notifications_active_rounded,
+                            size: 16, color: AppColors.primaryPurple),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Alarm scheduled for $hh:$mm (${targetTime.day}/${targetTime.month})',
+                            style: const TextStyle(
+                              color: AppColors.primaryText,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryPurple,
+                  foregroundColor: Colors.white,
+                ),
+                icon: const Icon(Icons.alarm_on_rounded, size: 18),
+                label: const Text('Set Alarm'),
+                onPressed: () async {
+                  if (titleCtrl.text.trim().isEmpty) return;
+                  if (targetTime.isBefore(DateTime.now())) {
+                    ScaffoldMessenger.of(ctx).showSnackBar(
+                      const SnackBar(
+                          content: Text('Please pick a future time.')),
+                    );
+                    return;
+                  }
+                  await NotificationService.instance.requestPermissions();
+                  await _reminderService.scheduleQuickAlarm(
+                    title: titleCtrl.text.trim(),
+                    alarmTime: targetTime,
+                    notes: notesCtrl.text.trim(),
+                  );
+                  if (ctx.mounted) Navigator.of(ctx).pop(true);
+                },
+              ),
+            ],
+          );
+        },
+      ),
+    );
+
+    if (created == true && mounted) {
+      await _loadNotifications();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            kIsWeb
+                ? 'Alarm active while browser tab is open.'
+                : 'Real-time Android alarm scheduled!',
+          ),
+          backgroundColor: AppColors.success,
+        ),
+      );
     }
   }
 
@@ -157,6 +409,31 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.alarm_add_rounded),
+            tooltip: 'Set Real-Time Alarm',
+            onPressed: _openQuickAlarmDialog,
+          ),
+          if (!kIsWeb)
+            IconButton(
+              icon: const Icon(Icons.notifications_active_outlined),
+              tooltip: 'Test 5s Alarm',
+              onPressed: () async {
+                final ok =
+                    await NotificationService.instance.scheduleQuickTestAlarm();
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        ok
+                            ? 'Test alarm will ring in 5 seconds!'
+                            : 'Allow notification & alarm permissions in Android Settings.',
+                      ),
+                    ),
+                  );
+                }
+              },
+            ),
           if (_notifications.isNotEmpty) ...[
             IconButton(
               icon: const Icon(Icons.done_all_rounded),
@@ -174,6 +451,150 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (!kIsWeb && !_permissionStatus.allGranted)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFFBEB),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFFCD34D)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.warning_amber_rounded,
+                      color: AppColors.warning, size: 20),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'Enable Android notifications & exact alarms so reminders ring on time even when closed.',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: AppColors.primaryText,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      await NotificationService.instance.requestPermissions();
+                      await _loadNotifications();
+                    },
+                    child: const Text('Allow'),
+                  ),
+                ],
+              ),
+            ),
+
+          if (_upcomingAlarms.isNotEmpty)
+            Container(
+              margin: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.cardBackground,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.alarm_on_rounded,
+                              size: 16, color: AppColors.primaryPurple),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Active Real-Time Alarms (${_upcomingAlarms.length})',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.primaryText,
+                            ),
+                          ),
+                        ],
+                      ),
+                      TextButton(
+                        onPressed: _openQuickAlarmDialog,
+                        style: TextButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: const Text('+ Add',
+                            style: TextStyle(fontSize: 12)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  ..._upcomingAlarms.take(4).map((row) {
+                    final remId = (row['reminder_id'] as num).toInt();
+                    final taskId = (row['task_id'] as num).toInt();
+                    final notifId = (row['notification_id'] as num).toInt();
+                    final title = row['title'] as String? ?? 'Task Alarm';
+                    final countdown =
+                        _formatCountdown(row['reminder_date_time'] as String?);
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.primaryText,
+                                  ),
+                                ),
+                                Text(
+                                  countdown,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: AppColors.primaryPurple,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.snooze_rounded,
+                                size: 18, color: AppColors.primaryPurple),
+                            tooltip: 'Snooze +10m',
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            constraints: const BoxConstraints(),
+                            onPressed: () => _reminderService.snoozeReminder(
+                              taskId: taskId,
+                              reminderId: remId,
+                              minutes: 10,
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close_rounded,
+                                size: 18, color: AppColors.mutedText),
+                            tooltip: 'Cancel alarm',
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            constraints: const BoxConstraints(),
+                            onPressed: () =>
+                                _reminderService.cancelSingleReminder(
+                                    remId, notifId),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                ],
+              ),
+            ),
+
           // Category filter pills
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,

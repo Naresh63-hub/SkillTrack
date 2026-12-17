@@ -1,8 +1,31 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
+
+class NotificationActionEvent {
+  final String actionId;
+  final String? payload;
+
+  const NotificationActionEvent({
+    required this.actionId,
+    this.payload,
+  });
+}
+
+class NotificationPermissionStatus {
+  final bool notificationsAllowed;
+  final bool exactAlarmsAllowed;
+
+  const NotificationPermissionStatus({
+    required this.notificationsAllowed,
+    required this.exactAlarmsAllowed,
+  });
+
+  bool get allGranted => notificationsAllowed && exactAlarmsAllowed;
+}
 
 class NotificationService {
   static final NotificationService instance = NotificationService._internal();
@@ -10,6 +33,11 @@ class NotificationService {
 
   final FlutterLocalNotificationsPlugin _notificationsPlugin =
       FlutterLocalNotificationsPlugin();
+  final StreamController<NotificationActionEvent> _actionController =
+      StreamController<NotificationActionEvent>.broadcast();
+
+  Stream<NotificationActionEvent> get actionStream => _actionController.stream;
+
   bool _isInitialized = false;
   Future<void>? _initFuture;
 
@@ -37,7 +65,11 @@ class NotificationService {
       final now = DateTime.now();
       bool setLocation = false;
       try {
-        final loc = tz.getLocation(now.timeZoneName);
+        final zoneKey =
+            (now.timeZoneName == 'IST' && now.timeZoneOffset.inMinutes == 330)
+                ? 'Asia/Kolkata'
+                : now.timeZoneName;
+        final loc = tz.getLocation(zoneKey);
         tz.setLocalLocation(loc);
         setLocation = true;
       } catch (_) {}
@@ -75,15 +107,34 @@ class NotificationService {
       await _notificationsPlugin.initialize(
         initSettings,
         onDidReceiveNotificationResponse: (response) {
-          debugPrint('Notification clicked: ${response.payload}');
+          debugPrint(
+              'Notification action=${response.actionId} payload=${response.payload}');
+          _actionController.add(
+            NotificationActionEvent(
+              actionId: response.actionId ?? 'open',
+              payload: response.payload,
+            ),
+          );
         },
       );
 
-      // 3. Explicitly create notification channels for Android 8.0+
+      // 3. Explicitly create notification & real-time alarm channels for Android 8.0+
       final androidPlugin =
           _notificationsPlugin.resolvePlatformSpecificImplementation<
               AndroidFlutterLocalNotificationsPlugin>();
       if (androidPlugin != null) {
+        await androidPlugin.createNotificationChannel(
+          const AndroidNotificationChannel(
+            'task_alarms_channel',
+            'Real-Time Alarms & Reminders',
+            description:
+                'Exact alarm-clock alerts with alarm audio and vibration for tasks & deadlines',
+            importance: Importance.max,
+            playSound: true,
+            enableVibration: true,
+            audioAttributesUsage: AudioAttributesUsage.alarm,
+          ),
+        );
         await androidPlugin.createNotificationChannel(
           const AndroidNotificationChannel(
             'task_reminders_channel',
@@ -142,6 +193,102 @@ class NotificationService {
         return granted ?? false;
       }
     } catch (_) {}
+    return false;
+  }
+
+  /// Checks current Android notification & exact alarm permission status.
+  Future<NotificationPermissionStatus> getPermissionStatus() async {
+    if (kIsWeb) {
+      return const NotificationPermissionStatus(
+        notificationsAllowed: true,
+        exactAlarmsAllowed: true,
+      );
+    }
+    try {
+      final androidPlugin =
+          _notificationsPlugin.resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
+      if (androidPlugin != null) {
+        final notif = await androidPlugin.areNotificationsEnabled() ?? true;
+        final exact = await androidPlugin.canScheduleExactNotifications() ?? true;
+        return NotificationPermissionStatus(
+          notificationsAllowed: notif,
+          exactAlarmsAllowed: exact,
+        );
+      }
+    } catch (_) {}
+    return const NotificationPermissionStatus(
+      notificationsAllowed: true,
+      exactAlarmsAllowed: true,
+    );
+  }
+
+  NotificationDetails _buildAlarmDetails({bool includeTaskActions = true}) {
+    final androidDetails = AndroidNotificationDetails(
+      'task_alarms_channel',
+      'Real-Time Alarms & Reminders',
+      channelDescription:
+          'Exact alarm-clock alerts with alarm audio and vibration for tasks & deadlines',
+      importance: Importance.max,
+      priority: Priority.max,
+      category: AndroidNotificationCategory.alarm,
+      audioAttributesUsage: AudioAttributesUsage.alarm,
+      icon: '@mipmap/ic_launcher',
+      playSound: true,
+      enableVibration: true,
+      fullScreenIntent: true,
+      actions: includeTaskActions
+          ? const <AndroidNotificationAction>[
+              AndroidNotificationAction(
+                'snooze_10',
+                'Snooze 10m',
+                showsUserInterface: true,
+              ),
+              AndroidNotificationAction(
+                'mark_done',
+                'Mark Done',
+                showsUserInterface: true,
+              ),
+            ]
+          : null,
+    );
+    return NotificationDetails(
+      android: androidDetails,
+      iOS: const DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+        interruptionLevel: InterruptionLevel.timeSensitive,
+      ),
+    );
+  }
+
+  Future<bool> _zonedScheduleWithAlarmFallback({
+    required int notifId,
+    required String title,
+    required String body,
+    required tz.TZDateTime scheduledTz,
+    required NotificationDetails details,
+    String? payload,
+  }) async {
+    for (final mode in const [
+      AndroidScheduleMode.alarmClock,
+      AndroidScheduleMode.exactAllowWhileIdle,
+      AndroidScheduleMode.inexactAllowWhileIdle,
+    ]) {
+      try {
+        await _notificationsPlugin.zonedSchedule(
+          notifId,
+          title,
+          body,
+          scheduledTz,
+          details,
+          androidScheduleMode: mode,
+          payload: payload,
+        );
+        return true;
+      } catch (_) {}
+    }
     return false;
   }
 
@@ -277,60 +424,38 @@ class NotificationService {
     final notifId = 100000 + (id % 100000);
     final isCall = category == 'Call / Meeting';
     final notifTitle =
-        isCall ? '📞 Call/Meeting: $title' : '⏰ Task Reminder: $title';
+        isCall ? '📞 Call/Meeting: $title' : '⏰ Alarm: $title';
     final notifBody = description != null && description.isNotEmpty
         ? '$earlyText • $description'
         : earlyText;
 
     final scheduledTz = tz.TZDateTime.from(reminderDateTime, tz.local);
-    const androidDetails = AndroidNotificationDetails(
-      'task_reminders_channel',
-      'Task & Call Reminders',
-      channelDescription:
-          'Scheduled reminders for student tasks, mentor calls, and study sessions',
-      importance: Importance.max,
-      priority: Priority.high,
-      icon: '@mipmap/ic_launcher',
-      playSound: true,
-      enableVibration: true,
-    );
+    final notificationDetails = _buildAlarmDetails(includeTaskActions: id > 0);
 
-    const notificationDetails = NotificationDetails(
-      android: androidDetails,
-      iOS: DarwinNotificationDetails(
-        presentAlert: true,
-        presentBadge: true,
-        presentSound: true,
-      ),
+    return _zonedScheduleWithAlarmFallback(
+      notifId: notifId,
+      title: notifTitle,
+      body: notifBody,
+      scheduledTz: scheduledTz,
+      details: notificationDetails,
+      payload: 'task_$id',
     );
+  }
 
-    try {
-      await _notificationsPlugin.zonedSchedule(
-        notifId,
-        notifTitle,
-        notifBody,
-        scheduledTz,
-        notificationDetails,
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      );
-      return true;
-    } catch (e) {
-      // Fallback if exact alarms are restricted
-      try {
-        await _notificationsPlugin.zonedSchedule(
-          notifId,
-          notifTitle,
-          notifBody,
-          scheduledTz,
-          notificationDetails,
-          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        );
-        return true;
-      } catch (e2) {
-        debugPrint('Could not schedule task reminder: $e2');
-        return false;
-      }
-    }
+  /// Schedules a 5-second real-time test alarm to verify sound, lock-screen popup, and actions.
+  Future<bool> scheduleQuickTestAlarm() async {
+    if (kIsWeb) return false;
+    if (!_isInitialized) await init();
+    await requestPermissions();
+    final target = DateTime.now().add(const Duration(seconds: 5));
+    return _zonedScheduleWithAlarmFallback(
+      notifId: 999998,
+      title: '⏰ SkillTrack Real-Time Alarm',
+      body: 'Your 5-second alarm test fired cleanly!',
+      scheduledTz: tz.TZDateTime.from(target, tz.local),
+      details: _buildAlarmDetails(includeTaskActions: false),
+      payload: 'test_alarm',
+    );
   }
 
   /// Cancels a scheduled task notification
@@ -381,59 +506,22 @@ class NotificationService {
                       ? 'Due in ${mins ~/ 60} hours'
                       : 'Due tomorrow';
 
-      final notifTitle = '⏰ $category: $title';
+      final notifTitle = '⏰ ${category ?? 'Task'}: $title';
       final notifBody = description != null && description.isNotEmpty
           ? '$earlyText • $description'
           : earlyText;
 
       final scheduledTz = tz.TZDateTime.from(reminderTime, tz.local);
-      const androidDetails = AndroidNotificationDetails(
-        'task_reminders_channel',
-        'Task & Call Reminders',
-        channelDescription:
-            'Scheduled reminders for student tasks, mentor calls, and study sessions',
-        importance: Importance.max,
-        priority: Priority.high,
-        icon: '@mipmap/ic_launcher',
-        playSound: true,
-        enableVibration: true,
-      );
+      final notificationDetails = _buildAlarmDetails();
 
-      const notificationDetails = NotificationDetails(
-        android: androidDetails,
-        iOS: DarwinNotificationDetails(
-          presentAlert: true,
-          presentBadge: true,
-          presentSound: true,
-        ),
+      final success = await _zonedScheduleWithAlarmFallback(
+        notifId: notifId,
+        title: notifTitle,
+        body: notifBody,
+        scheduledTz: scheduledTz,
+        details: notificationDetails,
+        payload: 'task_$taskId',
       );
-
-      bool success = false;
-      try {
-        await _notificationsPlugin.zonedSchedule(
-          notifId,
-          notifTitle,
-          notifBody,
-          scheduledTz,
-          notificationDetails,
-          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        );
-        success = true;
-      } catch (_) {
-        try {
-          await _notificationsPlugin.zonedSchedule(
-            notifId,
-            notifTitle,
-            notifBody,
-            scheduledTz,
-            notificationDetails,
-            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-          );
-          success = true;
-        } catch (e) {
-          debugPrint('Failed to schedule reminder ($mins mins): $e');
-        }
-      }
 
       if (success) {
         scheduled.add({
@@ -450,31 +538,26 @@ class NotificationService {
       final notifId = (taskId * 1000 + 999) % 100000000;
       final scheduledTz =
           tz.TZDateTime.from(customReminderDateTime, tz.local);
-      const androidDetails = AndroidNotificationDetails(
-        'task_reminders_channel',
-        'Task & Call Reminders',
-        importance: Importance.max,
-        priority: Priority.high,
-        icon: '@mipmap/ic_launcher',
-      );
-      const notificationDetails = NotificationDetails(android: androidDetails);
+      final notificationDetails = _buildAlarmDetails();
 
-      try {
-        await _notificationsPlugin.zonedSchedule(
-          notifId,
-          '⏰ Reminder: $title',
-          description ?? 'Scheduled task reminder',
-          scheduledTz,
-          notificationDetails,
-          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        );
+      final success = await _zonedScheduleWithAlarmFallback(
+        notifId: notifId,
+        title: '⏰ Alarm: $title',
+        body: description != null && description.isNotEmpty
+            ? description
+            : 'Scheduled task alarm',
+        scheduledTz: scheduledTz,
+        details: notificationDetails,
+        payload: 'task_$taskId',
+      );
+      if (success) {
         scheduled.add({
           'notification_id': notifId,
           'reminder_date_time': customReminderDateTime.toIso8601String(),
           'minutes_before': 0,
           'repeat_interval': 'Custom',
         });
-      } catch (_) {}
+      }
     }
 
     return scheduled;

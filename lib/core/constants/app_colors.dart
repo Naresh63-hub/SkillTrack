@@ -76,7 +76,7 @@ class AppColors {
   );
 
   static const LinearGradient elevatedGradient = LinearGradient(
-    colors: [brightAccent, primaryPurple],
+    colors: [Color(0xFFFFFFFF), Color(0xFFF5F3FF)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
