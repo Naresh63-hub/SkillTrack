@@ -2,6 +2,6 @@
   "version": "1.0.1",
   "apkUrl": "https://skill-track-ashy.vercel.app/SkillTrack-latest.apk",
   "fileName": "SkillTrack-latest.apk",
-  "sizeBytes": 27246767,
+  "sizeBytes": 27246863,
   "releaseNotes": "SkillTrack v1.0.1 for modern arm64-v8a Android phones with reduced APK size."
 }

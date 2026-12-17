@@ -27,19 +27,22 @@ class CustomCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final hasAppTheme = cs.primary != const Color(0xFF6750A4);
+    final defaultBg = hasAppTheme ? cs.surface : AppColors.cardBackground;
+    final defaultBorder = hasAppTheme ? cs.outline : AppColors.border;
+
     final cardContent = Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: gradient == null
-            ? (backgroundColor ?? AppColors.cardBackground)
-            : null,
+        color: gradient == null ? (backgroundColor ?? defaultBg) : null,
         gradient: gradient,
         borderRadius: BorderRadius.circular(borderRadius),
-        border: border ?? Border.all(color: AppColors.border, width: 1),
+        border: border ?? Border.all(color: defaultBorder, width: 1),
         boxShadow: boxShadow ??
             [
               BoxShadow(
-                color: const Color(0xFF7C3AED).withValues(alpha: 0.04),
+                color: cs.primary.withValues(alpha: 0.04),
                 blurRadius: 10,
                 offset: const Offset(0, 2),
               ),

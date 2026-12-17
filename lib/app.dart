@@ -65,8 +65,23 @@ class SkillTrackApp extends StatelessWidget {
       darkTheme: AppTheme.darkTheme,
       themeMode: ThemeMode.light,
       builder: (context, child) {
-        return SelectionArea(
-          child: child ?? const SizedBox.shrink(),
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness:
+                isDark ? Brightness.light : Brightness.dark,
+            statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+            systemNavigationBarColor: isDark
+                ? const Color(0xFF1C1722)
+                : AppColors.cardBackground,
+            systemNavigationBarIconBrightness:
+                isDark ? Brightness.light : Brightness.dark,
+            systemNavigationBarDividerColor: Colors.transparent,
+          ),
+          child: SelectionArea(
+            child: child ?? const SizedBox.shrink(),
+          ),
         );
       },
       home: homeWidget,

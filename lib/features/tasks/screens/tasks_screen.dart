@@ -22,6 +22,7 @@ import 'add_edit_goal_dialog.dart';
 import '../../focus/screens/pomodoro_timer_screen.dart';
 import '../../calendar/screens/interactive_calendar_screen.dart';
 import '../../notifications/screens/notification_center_screen.dart';
+import '../../notifications/widgets/quick_alarm_dialog.dart';
 import '../../profile/screens/profile_screen.dart';
 
 class TasksScreen extends StatefulWidget {
@@ -702,6 +703,16 @@ class TasksScreenState extends State<TasksScreen>
               onPressed: _toggleSelectionMode,
             ),
           ] else ...[
+            IconButton(
+              icon: const Icon(Icons.alarm_add_rounded, size: 21),
+              tooltip: 'Set Real-Time Alarm',
+              onPressed: () async {
+                final created = await QuickAlarmDialog.show(context);
+                if (created) {
+                  _loadData();
+                }
+              },
+            ),
             IconButton(
               icon: const Icon(Icons.timer_outlined, size: 21),
               tooltip: 'Pomodoro Focus Timer',

@@ -297,138 +297,154 @@ class _SettingsScreenState extends State<SettingsScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // College Demo Data Banner
-            CustomCard(
-              gradient: AppColors.elevatedGradient,
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Row(
-                    children: [
-                      Icon(Icons.school,
-                          color: AppColors.brightAccent, size: 22),
-                      SizedBox(width: 8),
-                      Text(
-                        'College Evaluation & Demo',
-                        style: TextStyle(
-                            color: AppColors.primaryText,
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Quickly load a rich, realistic B.Tech Computer Science profile to showcase all features, progress analytics, and ATS resume compilation during live presentation.',
-                    style: TextStyle(
-                        color: AppColors.secondaryText,
-                        fontSize: 12,
-                        height: 1.35),
-                  ),
-                  const SizedBox(height: 12),
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.brightAccent,
-                      foregroundColor: Colors.white,
+            Builder(builder: (context) {
+              final cs = Theme.of(context).colorScheme;
+              return CustomCard(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.school, color: cs.primary, size: 22),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'College Evaluation & Demo',
+                            style: TextStyle(
+                                color: cs.onSurface,
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ],
                     ),
-                    icon: _isProcessing
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(
-                                strokeWidth: 2, color: Colors.white))
-                        : const Icon(Icons.download, size: 18),
-                    label: const Text('Load Comprehensive Demo Data'),
-                    onPressed: _isProcessing ? null : _loadDemoData,
-                  ),
-                ],
-              ),
-            ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Quickly load a rich, realistic B.Tech Computer Science profile to showcase all features, progress analytics, and ATS resume compilation during live presentation.',
+                      style: TextStyle(
+                          color: cs.onSurfaceVariant,
+                          fontSize: 12,
+                          height: 1.35),
+                    ),
+                    const SizedBox(height: 12),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: cs.primary,
+                        foregroundColor: Colors.white,
+                      ),
+                      icon: _isProcessing
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: Colors.white))
+                          : const Icon(Icons.download, size: 18),
+                      label: const Text('Load Comprehensive Demo Data'),
+                      onPressed: _isProcessing ? null : _loadDemoData,
+                    ),
+                  ],
+                ),
+              );
+            }),
             const SizedBox(height: 16),
 
             // Download & Install App Card
-            CustomCard(
-              gradient: AppColors.elevatedGradient,
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Row(
-                        children: [
-                          Icon(Icons.install_mobile_rounded,
-                              color: AppColors.brightAccent, size: 22),
-                          SizedBox(width: 8),
-                          Text(
-                            'Download & Install App',
-                            style: TextStyle(
-                              color: AppColors.primaryText,
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (AppInstallService.instance.isInstalledPWA)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: AppColors.success.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: const Text(
-                            'Installed',
-                            style: TextStyle(
-                              color: AppColors.success,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.bold,
-                            ),
+            Builder(builder: (context) {
+              final cs = Theme.of(context).colorScheme;
+              return CustomCard(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Icon(Icons.install_mobile_rounded,
+                                  color: cs.primary, size: 22),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Download & Install App',
+                                  style: TextStyle(
+                                    color: cs.onSurface,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Install SkillTrack directly on your Android phone, iPhone/iPad, or Windows/Mac desktop for seamless 100% offline access, home screen shortcuts, and zero browser borders.',
-                    style: TextStyle(
-                      color: AppColors.secondaryText,
-                      fontSize: 12,
-                      height: 1.35,
+                        if (AppInstallService.instance.isInstalledPWA)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: AppColors.success.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Text(
+                              'Installed',
+                              style: TextStyle(
+                                color: AppColors.success,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 8,
-                    children: [
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.brightAccent,
-                          foregroundColor: Colors.white,
-                        ),
-                        icon: const Icon(Icons.get_app_rounded, size: 18),
-                        label: const Text('Install / Add to Home'),
-                        onPressed: () => InstallAppDialog.show(context),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Install SkillTrack directly on your Android phone, iPhone/iPad, or Windows/Mac desktop for seamless 100% offline access, home screen shortcuts, and zero browser borders.',
+                      style: TextStyle(
+                        color: cs.onSurfaceVariant,
+                        fontSize: 12,
+                        height: 1.35,
                       ),
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.primaryPurple,
-                          side:
-                              const BorderSide(color: AppColors.primaryPurple),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      children: [
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: cs.primary,
+                            foregroundColor: Colors.white,
+                          ),
+                          icon: const Icon(Icons.get_app_rounded, size: 18),
+                          label: const Text('Install / Add to Home'),
+                          onPressed: () => InstallAppDialog.show(context),
                         ),
-                        icon: const Icon(Icons.android_rounded, size: 18),
-                        label: const Text('Download APK'),
-                        onPressed: () =>
-                            AppInstallService.instance.downloadAndroidApk(),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: cs.primary,
+                            side: BorderSide(color: cs.primary),
+                          ),
+                          icon: const Icon(Icons.android_rounded, size: 18),
+                          label: const Text('Download APK'),
+                          onPressed: () async {
+                            final updateInfo = await AppInstallService.instance
+                                .checkForAppUpdate(ignoreDismissed: true);
+                            await AppInstallService.instance.downloadAndroidApk(
+                              customUrl: updateInfo?.apkUrl ??
+                                  AppInstallService.directHostedApkUrl,
+                              fileName: updateInfo?.fileName ??
+                                  'SkillTrack-latest.apk',
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }),
             const SizedBox(height: 16),
 
             // Supabase Cloud Account
@@ -444,93 +460,126 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           fontWeight: FontWeight.bold)),
                   const SizedBox(height: 12),
                   Builder(builder: (context) {
+                    final cs = Theme.of(context).colorScheme;
                     final user = SupabaseAuthService.instance.currentUser;
                     final isAuth = user != null;
 
-                    return ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: CircleAvatar(
-                        radius: 20,
-                        backgroundColor: isAuth
-                            ? AppColors.brightAccent.withValues(alpha: 0.15)
-                            : AppColors.surfaceVariant,
-                        child: Icon(
-                          isAuth
-                              ? Icons.verified_user_rounded
-                              : Icons.person_outline_rounded,
-                          color: isAuth
-                              ? AppColors.brightAccent
-                              : AppColors.mutedText,
-                          size: 20,
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 20,
+                              backgroundColor: isAuth
+                                  ? cs.primary.withValues(alpha: 0.14)
+                                  : cs.surfaceContainerHighest,
+                              child: Icon(
+                                isAuth
+                                    ? Icons.verified_user_rounded
+                                    : Icons.person_outline_rounded,
+                                color: isAuth
+                                    ? cs.primary
+                                    : cs.onSurfaceVariant,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    isAuth
+                                        ? (user.email ??
+                                            'Authenticated Student')
+                                        : 'Guest / Offline Mode',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: cs.onSurface,
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    isAuth
+                                        ? 'Supabase Cloud Connected'
+                                        : 'Working offline on local database',
+                                    style: TextStyle(
+                                      color: isAuth
+                                          ? AppColors.success
+                                          : cs.onSurfaceVariant,
+                                      fontSize: 11.5,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                      title: Text(
-                        isAuth
-                            ? (user.email ?? 'Authenticated Student')
-                            : 'Guest / Offline Mode',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppColors.primaryText,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      subtitle: Text(
-                        isAuth
-                            ? 'Supabase Cloud Connected'
-                            : 'Working offline on local database',
-                        style: TextStyle(
-                          color:
-                              isAuth ? AppColors.success : AppColors.mutedText,
-                          fontSize: 11.5,
-                        ),
-                      ),
-                      trailing: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: isAuth
-                              ? AppColors.error.withValues(alpha: 0.15)
-                              : AppColors.brightAccent,
-                          foregroundColor:
-                              isAuth ? AppColors.error : Colors.white,
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 6),
-                          minimumSize: Size.zero,
-                        ),
-                        onPressed: () async {
-                          if (isAuth) {
-                            final confirmed = await ConfirmDialog.show(
-                              context,
-                              title: 'Sign Out',
-                              content:
-                                  'Are you sure you want to sign out of your Supabase account?',
-                              confirmText: 'Sign Out',
-                              confirmColor: AppColors.error,
-                            );
-                            if (confirmed && context.mounted) {
-                              await SupabaseAuthService.instance.signOut();
-                              if (context.mounted) {
-                                Navigator.of(context).pushAndRemoveUntil(
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: isAuth
+                                  ? AppColors.error.withValues(alpha: 0.08)
+                                  : cs.primary,
+                              foregroundColor:
+                                  isAuth ? AppColors.error : Colors.white,
+                              side: BorderSide(
+                                color: isAuth
+                                    ? AppColors.error.withValues(alpha: 0.35)
+                                    : cs.primary,
+                              ),
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            icon: Icon(
+                              isAuth
+                                  ? Icons.logout_rounded
+                                  : Icons.login_rounded,
+                              size: 16,
+                            ),
+                            label: Text(
+                              isAuth ? 'Sign Out' : 'Sign In with Cloud',
+                              style: const TextStyle(
+                                  fontSize: 12.5, fontWeight: FontWeight.bold),
+                            ),
+                            onPressed: () async {
+                              if (isAuth) {
+                                final confirmed = await ConfirmDialog.show(
+                                  context,
+                                  title: 'Sign Out',
+                                  content:
+                                      'Are you sure you want to sign out of your Supabase account?',
+                                  confirmText: 'Sign Out',
+                                  confirmColor: AppColors.error,
+                                );
+                                if (confirmed && context.mounted) {
+                                  await SupabaseAuthService.instance.signOut();
+                                  if (context.mounted) {
+                                    Navigator.of(context).pushAndRemoveUntil(
+                                      MaterialPageRoute(
+                                          builder: (_) => const AuthScreen()),
+                                      (route) => false,
+                                    );
+                                  }
+                                }
+                              } else {
+                                Navigator.of(context).push(
                                   MaterialPageRoute(
                                       builder: (_) => const AuthScreen()),
-                                  (route) => false,
                                 );
                               }
-                            }
-                          } else {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                  builder: (_) => const AuthScreen()),
-                            );
-                          }
-                        },
-                        child: Text(
-                          isAuth ? 'Sign Out' : 'Sign In',
-                          style: const TextStyle(
-                              fontSize: 11.5, fontWeight: FontWeight.bold),
+                            },
+                          ),
                         ),
-                      ),
+                      ],
                     );
                   }),
                   const Divider(color: AppColors.border, height: 20),

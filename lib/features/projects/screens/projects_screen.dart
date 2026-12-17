@@ -302,46 +302,54 @@ class ProjectsScreenState extends State<ProjectsScreen> {
       },
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Builder(
+        builder: (context) {
+          final cs = Theme.of(context).colorScheme;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Text(
-                  project.name,
-                  style: const TextStyle(
-                    color: AppColors.primaryText,
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      project.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: cs.onSurface,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        height: 1.25,
+                      ),
+                    ),
                   ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(
-                      color: statusColor.withValues(alpha: 0.5), width: 0.8),
-                ),
-                child: Text(
-                  project.status,
-                  style: TextStyle(
-                    color: statusColor,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.bold,
+                  const SizedBox(width: 8),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                          color: statusColor.withValues(alpha: 0.5),
+                          width: 0.8),
+                    ),
+                    child: Text(
+                      project.status,
+                      style: TextStyle(
+                        color: statusColor,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              PopupMenuButton<String>(
-                icon: const Icon(Icons.more_vert,
-                    size: 18, color: AppColors.mutedText),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                color: AppColors.secondaryBackground,
+                  PopupMenuButton<String>(
+                    icon: Icon(Icons.more_vert,
+                        size: 18, color: cs.onSurfaceVariant),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                    color: cs.surface,
                 onSelected: (action) {
                   if (action == 'copy') {
                     _copyTextContext(
@@ -400,8 +408,8 @@ class ProjectsScreenState extends State<ProjectsScreen> {
           const SizedBox(height: 6),
           Text(
             project.shortDescription,
-            style: const TextStyle(
-              color: AppColors.secondaryText,
+            style: TextStyle(
+              color: cs.onSurfaceVariant,
               fontSize: 12.5,
               height: 1.35,
             ),
@@ -418,14 +426,14 @@ class ProjectsScreenState extends State<ProjectsScreen> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                   decoration: BoxDecoration(
-                    color: AppColors.surfaceVariant,
+                    color: cs.primaryContainer.withValues(alpha: 0.55),
                     borderRadius: BorderRadius.circular(5),
-                    border: Border.all(color: AppColors.border, width: 0.8),
+                    border: Border.all(color: cs.outline, width: 0.8),
                   ),
                   child: Text(
                     tech,
-                    style: const TextStyle(
-                      color: AppColors.primaryPurple,
+                    style: TextStyle(
+                      color: cs.primary,
                       fontSize: 10.5,
                       fontWeight: FontWeight.w600,
                     ),
@@ -438,114 +446,131 @@ class ProjectsScreenState extends State<ProjectsScreen> {
           Row(
             children: [
               Expanded(
-                child: Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        project.category,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            color: AppColors.mutedText, fontSize: 11),
-                      ),
+                child: Text(
+                  project.category,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 11),
+                ),
+              ),
+              if (project.liveDemoUrl?.isNotEmpty == true ||
+                  project.vercelUrl?.isNotEmpty == true ||
+                  project.renderUrl?.isNotEmpty == true) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF10B981).withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: const Color(0xFF10B981).withValues(alpha: 0.4),
+                      width: 0.8,
                     ),
-                    if (project.liveDemoUrl?.isNotEmpty == true ||
-                        project.vercelUrl?.isNotEmpty == true ||
-                        project.renderUrl?.isNotEmpty == true) ...[
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color:
-                              const Color(0xFF10B981).withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color:
-                                const Color(0xFF10B981).withValues(alpha: 0.4),
-                            width: 0.8,
-                          ),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            PulsingDot(size: 6, color: Color(0xFF10B981)),
-                            SizedBox(width: 4),
-                            Text(
-                              'Live App',
-                              style: TextStyle(
-                                color: Color(0xFF059669),
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      PulsingDot(size: 6, color: Color(0xFF10B981)),
+                      SizedBox(width: 4),
+                      Text(
+                        'Live App',
+                        style: TextStyle(
+                          color: Color(0xFF059669),
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.bold,
                         ),
                       ),
                     ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.content_copy_rounded,
-                        size: 16, color: AppColors.primaryPurple),
-                    tooltip: 'Copy Project Context',
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    constraints: const BoxConstraints(),
-                    onPressed: () => _copyTextContext(
-                      PortfolioContextFormatter.formatProject(project),
-                      '${project.name} context',
-                    ),
                   ),
-                  if (project.githubUrl != null &&
-                      project.githubUrl!.isNotEmpty)
-                    IconButton(
-                      icon: const Icon(Icons.code,
-                          size: 18, color: AppColors.secondaryText),
-                      tooltip: 'Open GitHub',
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      constraints: const BoxConstraints(),
-                      onPressed: () => _launchUrl(project.githubUrl!),
-                    ),
-                  if (project.vercelUrl != null &&
-                      project.vercelUrl!.isNotEmpty)
-                    IconButton(
-                      icon: const Icon(Icons.change_history_rounded,
-                          size: 17, color: AppColors.brightAccent),
-                      tooltip: 'Open Vercel App',
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      constraints: const BoxConstraints(),
-                      onPressed: () => _launchUrl(project.vercelUrl!),
-                    ),
-                  if (project.renderUrl != null &&
-                      project.renderUrl!.isNotEmpty)
-                    IconButton(
-                      icon: const Icon(Icons.cloud_queue_rounded,
-                          size: 18, color: Color(0xFF10B981)),
-                      tooltip: 'Open Render Service',
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      constraints: const BoxConstraints(),
-                      onPressed: () => _launchUrl(project.renderUrl!),
-                    ),
-                  if (project.liveDemoUrl != null &&
-                      project.liveDemoUrl!.isNotEmpty)
-                    IconButton(
-                      icon: const Icon(Icons.launch_rounded,
-                          size: 18, color: AppColors.info),
-                      tooltip: 'Open Live Demo',
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      constraints: const BoxConstraints(),
-                      onPressed: () => _launchUrl(project.liveDemoUrl!),
-                    ),
-                ],
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              if (project.liveDemoUrl != null &&
+                  project.liveDemoUrl!.isNotEmpty)
+                _buildProjectLinkPill(
+                  icon: Icons.launch_rounded,
+                  label: 'Live Demo',
+                  color: cs.primary,
+                  onTap: () => _launchUrl(project.liveDemoUrl!),
+                ),
+              if (project.vercelUrl != null && project.vercelUrl!.isNotEmpty)
+                _buildProjectLinkPill(
+                  icon: Icons.change_history_rounded,
+                  label: 'Vercel',
+                  color: cs.primary,
+                  onTap: () => _launchUrl(project.vercelUrl!),
+                ),
+              if (project.renderUrl != null && project.renderUrl!.isNotEmpty)
+                _buildProjectLinkPill(
+                  icon: Icons.cloud_queue_rounded,
+                  label: 'Render',
+                  color: const Color(0xFF10B981),
+                  onTap: () => _launchUrl(project.renderUrl!),
+                ),
+              if (project.githubUrl != null && project.githubUrl!.isNotEmpty)
+                _buildProjectLinkPill(
+                  icon: Icons.code,
+                  label: 'GitHub',
+                  color: cs.onSurface,
+                  onTap: () => _launchUrl(project.githubUrl!),
+                ),
+              _buildProjectLinkPill(
+                icon: Icons.content_copy_rounded,
+                label: 'Copy',
+                color: cs.onSurfaceVariant,
+                onTap: () => _copyTextContext(
+                  PortfolioContextFormatter.formatProject(project),
+                  '${project.name} context',
+                ),
               ),
             ],
           ),
         ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildProjectLinkPill({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(
+          color: cs.surfaceContainerHighest.withValues(alpha: 0.45),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: cs.outline, width: 0.8),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 13.5, color: color),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

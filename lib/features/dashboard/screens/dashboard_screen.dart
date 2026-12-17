@@ -36,6 +36,7 @@ import '../../tasks/screens/add_edit_task_dialog.dart';
 import '../../resume/screens/resume_screen.dart';
 import '../../profile/screens/profile_screen.dart';
 import '../../profile/screens/settings_screen.dart';
+import '../../notifications/widgets/quick_alarm_dialog.dart';
 import '../../skills/screens/career_roadmaps_screen.dart';
 import '../../../core/utils/streak_calculator.dart';
 import '../../../core/widgets/celebration_dialog.dart';
@@ -93,6 +94,7 @@ class DashboardScreenState extends State<DashboardScreen> {
   List<Certificate> _recentCertificates = [];
   int _mockInterviewsCount = 0;
   int _unreadNotifications = 0;
+  String? _nextAlarmTimeLabel;
   bool _showDeepMetrics = false;
 
   void _openPortfolioScreen() {
@@ -153,6 +155,7 @@ class DashboardScreenState extends State<DashboardScreen> {
       GithubRepository().getProfile(),
       MockInterviewRepository().getAllInterviews(),
       AppNotificationRepository().getUnreadCount(),
+      _tasksRepo.getUpcomingTaskReminders().catchError((_) => <Map<String, dynamic>>[]),
     ]);
 
     final profile = results[0] as StudentProfile;
@@ -170,6 +173,18 @@ class DashboardScreenState extends State<DashboardScreen> {
     final githubProfile = results[12] as GithubProfile?;
     final pastInterviews = results[13] as List<MockInterview>;
     final unreadNotifs = results[14] as int;
+    final upcomingAlarms = results[15] as List<Map<String, dynamic>>;
+
+    String? nextAlarmLabel;
+    if (upcomingAlarms.isNotEmpty) {
+      final raw = upcomingAlarms.first['reminder_date_time'] as String?;
+      final dt = raw != null ? DateTime.tryParse(raw) : null;
+      if (dt != null) {
+        final hh = dt.hour.toString().padLeft(2, '0');
+        final mm = dt.minute.toString().padLeft(2, '0');
+        nextAlarmLabel = 'Alarm $hh:$mm';
+      }
+    }
 
     JobApplication? nextInterview;
     for (final app in applications) {
@@ -206,6 +221,7 @@ class DashboardScreenState extends State<DashboardScreen> {
             pastInterviews.isNotEmpty ? pastInterviews.first : null;
         _mockInterviewsCount = pastInterviews.length;
         _unreadNotifications = unreadNotifs;
+        _nextAlarmTimeLabel = nextAlarmLabel;
         _isLoading = false;
       });
     }
@@ -1006,6 +1022,18 @@ class DashboardScreenState extends State<DashboardScreen> {
           ),
           const SizedBox(width: 8),
           _buildQuickMetricChip(
+            icon: Icons.alarm_add_rounded,
+            label: _nextAlarmTimeLabel ?? 'Set Alarm',
+            color: AppColors.primaryPurple,
+            onTap: () async {
+              final created = await QuickAlarmDialog.show(context);
+              if (created) {
+                _loadDashboardData(silent: true);
+              }
+            },
+          ),
+          const SizedBox(width: 8),
+          _buildQuickMetricChip(
             icon: Icons.timer_outlined,
             label: 'Focus Timer',
             color: const Color(0xFF6366F1),
@@ -1741,15 +1769,16 @@ class DashboardScreenState extends State<DashboardScreen> {
     required Color color,
     required VoidCallback onTap,
   }) {
+    final cs = Theme.of(context).colorScheme;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
         decoration: BoxDecoration(
-          color: AppColors.cardBackground,
+          color: cs.surface,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.border, width: 1),
+          border: Border.all(color: cs.outline, width: 1),
           boxShadow: [
             BoxShadow(
               color: color.withValues(alpha: 0.08),
@@ -1765,8 +1794,8 @@ class DashboardScreenState extends State<DashboardScreen> {
             const SizedBox(width: 6),
             Text(
               label,
-              style: const TextStyle(
-                color: AppColors.primaryText,
+              style: TextStyle(
+                color: cs.onSurface,
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
               ),
