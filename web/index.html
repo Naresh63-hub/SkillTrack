@@ -247,6 +247,48 @@
         return false;
       }
     };
+    window.requestSkillTrackWebNotificationPermission = function() {
+      try {
+        if ('Notification' in window && Notification.permission === 'default') {
+          Notification.requestPermission().catch(function() {});
+        }
+        return true;
+      } catch (e) {
+        return false;
+      }
+    };
+    window.triggerSkillTrackWebAlarm = function(title, body) {
+      try {
+        // Gentle 3-tone Web Audio chime while tab is active
+        var AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          var ctx = new AudioCtx();
+          var notes = [880, 1046.5, 1318.5];
+          notes.forEach(function(freq, idx) {
+            var osc = ctx.createOscillator();
+            var gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.16);
+            gain.gain.setValueAtTime(0.18, ctx.currentTime + idx * 0.16);
+            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.16 + 0.35);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(ctx.currentTime + idx * 0.16);
+            osc.stop(ctx.currentTime + idx * 0.16 + 0.36);
+          });
+        }
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification(title || 'SkillTrack Alarm', {
+            body: body || 'Scheduled reminder time reached!',
+            icon: 'icons/Icon-192.png'
+          });
+        }
+        return true;
+      } catch (e) {
+        console.warn('Web alarm notice:', e);
+        return false;
+      }
+    };
   </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.11.338/pdf.min.js"></script>
   <script type="text/javascript">

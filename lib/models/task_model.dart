@@ -106,7 +106,10 @@ class TaskModel {
 
   static (int, int)? parseTimeParts(String? value) {
     if (value == null) return null;
-    var v = value.trim();
+    var v = value
+        .replaceAll('\u202F', ' ')
+        .replaceAll('\u00A0', ' ')
+        .trim();
     if (v.isEmpty) return null;
 
     var meridiem = '';

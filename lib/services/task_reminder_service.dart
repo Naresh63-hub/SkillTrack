@@ -49,7 +49,7 @@ class TaskReminderService {
   void startRealtimeMonitor() {
     _realtimeTimer?.cancel();
     _realtimeTimer = Timer.periodic(
-      const Duration(seconds: 8),
+      const Duration(seconds: 2),
       (_) => processTriggeredReminders(),
     );
 
@@ -213,9 +213,11 @@ class TaskReminderService {
     final dueHour = alarmTime.hour.toString().padLeft(2, '0');
     final dueMin = alarmTime.minute.toString().padLeft(2, '0');
     final dateOnly = DateTime(alarmTime.year, alarmTime.month, alarmTime.day);
+    final resolvedTitle =
+        title.trim().isNotEmpty ? title.trim() : 'SkillTrack Study Alarm';
 
     final task = TaskModel(
-      title: title.trim(),
+      title: resolvedTitle,
       description: notes?.trim().isNotEmpty == true ? notes!.trim() : null,
       category: category,
       priority: 'High',
@@ -224,7 +226,8 @@ class TaskReminderService {
       dueTime: '$dueHour:$dueMin',
       reminderDateTime: alarmTime.toIso8601String(),
       earlyReminderMinutes: 0,
-      reminderOffsetsMinutes: const [0],
+      customReminderDateTime: alarmTime,
+      reminderOffsetsMinutes: const [],
     );
 
     final taskId = await _tasksRepo.addTask(task);
@@ -322,6 +325,7 @@ class TaskReminderService {
           reminderDateTime: at,
           minutesBefore: (row['minutes_before'] as num?)?.toInt(),
           category: row['category'] as String?,
+          notificationIdOverride: (row['notification_id'] as num?)?.toInt(),
         );
       }
     } catch (_) {}

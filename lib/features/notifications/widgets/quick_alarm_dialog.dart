@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/notifications/notification_service.dart';
 import '../../../services/task_reminder_service.dart';
+import '../../../services/web_alarm.dart';
 
 class QuickAlarmDialog {
   static Future<bool> show(BuildContext context) async {
@@ -74,6 +75,17 @@ class QuickAlarmDialog {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
+                      ChoiceChip(
+                        label: const Text('10s Test'),
+                        selected: selectedPresetMinutes == 0,
+                        onSelected: (_) {
+                          setDialogState(() {
+                            selectedPresetMinutes = 0;
+                            targetTime =
+                                DateTime.now().add(const Duration(seconds: 10));
+                          });
+                        },
+                      ),
                       for (final mins in const [1, 5, 15, 30, 60])
                         ChoiceChip(
                           label: Text(mins == 60 ? '1 hr' : '$mins min'),
@@ -161,7 +173,6 @@ class QuickAlarmDialog {
                 icon: const Icon(Icons.alarm_on_rounded, size: 18),
                 label: const Text('Set Alarm'),
                 onPressed: () async {
-                  if (titleCtrl.text.trim().isEmpty) return;
                   if (targetTime.isBefore(DateTime.now())) {
                     ScaffoldMessenger.of(ctx).showSnackBar(
                       const SnackBar(
@@ -169,9 +180,16 @@ class QuickAlarmDialog {
                     );
                     return;
                   }
-                  await NotificationService.instance.requestPermissions();
+                  if (kIsWeb) {
+                    requestWebNotificationPermission();
+                  } else {
+                    await NotificationService.instance.requestPermissions();
+                  }
+                  final title = titleCtrl.text.trim().isNotEmpty
+                      ? titleCtrl.text.trim()
+                      : 'SkillTrack Study Alarm';
                   await TaskReminderService().scheduleQuickAlarm(
-                    title: titleCtrl.text.trim(),
+                    title: title,
                     alarmTime: targetTime,
                     notes: notesCtrl.text.trim(),
                   );

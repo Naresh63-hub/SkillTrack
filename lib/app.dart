@@ -19,6 +19,7 @@ import 'features/resume/screens/resume_screen.dart';
 import 'features/portfolio/screens/public_portfolio_screen.dart';
 import 'services/navigation_state_service.dart';
 import 'services/task_reminder_service.dart';
+import 'services/web_alarm.dart';
 
 class SkillTrackApp extends StatelessWidget {
   final Widget? initialHome;
@@ -235,6 +236,12 @@ class _MainNavigationShellState extends State<MainNavigationShell>
 
     HapticFeedback.heavyImpact();
     SystemSound.play(SystemSoundType.alert);
+    triggerWebAlarm(
+      '⏰ ${alarm.title}',
+      alarm.description?.isNotEmpty == true
+          ? alarm.description!
+          : 'Your SkillTrack alarm is ringing!',
+    );
 
     final timeStr =
         '${alarm.scheduledAt.hour.toString().padLeft(2, '0')}:${alarm.scheduledAt.minute.toString().padLeft(2, '0')}';

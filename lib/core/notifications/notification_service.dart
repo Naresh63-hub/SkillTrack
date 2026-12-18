@@ -4,6 +4,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
+import '../../services/web_alarm.dart';
 
 class NotificationActionEvent {
   final String actionId;
@@ -89,8 +90,7 @@ class NotificationService {
     }
 
     // 2. Platform initialization settings
-    const androidSettings =
-        AndroidInitializationSettings('@mipmap/ic_launcher');
+    const androidSettings = AndroidInitializationSettings('ic_stat_skilltrack');
     const darwinSettings = DarwinInitializationSettings(
       requestAlertPermission: false,
       requestBadgePermission: false,
@@ -125,7 +125,7 @@ class NotificationService {
       if (androidPlugin != null) {
         await androidPlugin.createNotificationChannel(
           const AndroidNotificationChannel(
-            'task_alarms_channel',
+            'task_alarms_v2_channel',
             'Real-Time Alarms & Reminders',
             description:
                 'Exact alarm-clock alerts with alarm audio and vibration for tasks & deadlines',
@@ -223,9 +223,11 @@ class NotificationService {
     );
   }
 
+  String? lastError;
+
   NotificationDetails _buildAlarmDetails({bool includeTaskActions = true}) {
     final androidDetails = AndroidNotificationDetails(
-      'task_alarms_channel',
+      'task_alarms_v2_channel',
       'Real-Time Alarms & Reminders',
       channelDescription:
           'Exact alarm-clock alerts with alarm audio and vibration for tasks & deadlines',
@@ -233,7 +235,7 @@ class NotificationService {
       priority: Priority.max,
       category: AndroidNotificationCategory.alarm,
       audioAttributesUsage: AudioAttributesUsage.alarm,
-      icon: '@mipmap/ic_launcher',
+      icon: 'ic_stat_skilltrack',
       playSound: true,
       enableVibration: true,
       fullScreenIntent: true,
@@ -271,6 +273,7 @@ class NotificationService {
     required NotificationDetails details,
     String? payload,
   }) async {
+    lastError = null;
     for (final mode in const [
       AndroidScheduleMode.alarmClock,
       AndroidScheduleMode.exactAllowWhileIdle,
@@ -287,7 +290,10 @@ class NotificationService {
           payload: payload,
         );
         return true;
-      } catch (_) {}
+      } catch (e) {
+        lastError = '$mode: $e';
+        debugPrint('Schedule attempt failed ($mode): $e');
+      }
     }
     return false;
   }
@@ -314,22 +320,28 @@ class NotificationService {
   }
 
   /// Show an immediate notification (e.g. for instant alert)
-  Future<void> showTaskNotification({
+  Future<bool> showTaskNotification({
     required int id,
     required String title,
     required String body,
   }) async {
+    if (kIsWeb) {
+      requestWebNotificationPermission();
+      return triggerWebAlarm(title, body);
+    }
     if (!_isInitialized) await init();
-    if (!await areNotificationsEnabled()) return;
+    if (!await areNotificationsEnabled()) return false;
 
     const androidDetails = AndroidNotificationDetails(
-      'task_reminders_channel',
-      'Task & Call Reminders',
+      'task_alarms_v2_channel',
+      'Real-Time Alarms & Reminders',
       channelDescription:
-          'Reminders for student tasks, deadlines, and study goals',
+          'Exact alarm-clock alerts with alarm audio and vibration for tasks & deadlines',
       importance: Importance.max,
-      priority: Priority.high,
-      icon: '@mipmap/ic_launcher',
+      priority: Priority.max,
+      category: AndroidNotificationCategory.alarm,
+      audioAttributesUsage: AudioAttributesUsage.alarm,
+      icon: 'ic_stat_skilltrack',
       playSound: true,
       enableVibration: true,
     );
@@ -350,20 +362,29 @@ class NotificationService {
         body,
         notificationDetails,
       );
+      return true;
     } catch (e) {
+      lastError = e.toString();
       debugPrint('Could not show task notification: $e');
+      return false;
     }
   }
 
   /// Sends an immediate test notification to verify sounds, banners, and permissions
   Future<bool> sendTestNotification() async {
+    if (kIsWeb) {
+      requestWebNotificationPermission();
+      return triggerWebAlarm(
+        '🔔 SkillTrack Notification Active',
+        'Your task and study reminders are ready to alert you on time!',
+      );
+    }
     await requestPermissions();
-    await showTaskNotification(
+    return await showTaskNotification(
       id: 999999,
       title: '🔔 SkillTrack Notification Active',
       body: 'Your task and study reminders are ready to alert you on time!',
     );
-    return true;
   }
 
   /// Schedules a task or call reminder ahead of time
@@ -398,6 +419,7 @@ class NotificationService {
     required DateTime reminderDateTime,
     int? minutesBefore,
     String? category,
+    int? notificationIdOverride,
   }) async {
     if (kIsWeb) return false;
     if (!_isInitialized) await init();
@@ -421,7 +443,7 @@ class NotificationService {
                         ? 'Starting in ${early ~/ 60} hours'
                         : 'Starting tomorrow';
 
-    final notifId = 100000 + (id % 100000);
+    final notifId = notificationIdOverride ?? (100000 + (id % 100000));
     final isCall = category == 'Call / Meeting';
     final notifTitle =
         isCall ? '📞 Call/Meeting: $title' : '⏰ Alarm: $title';
@@ -444,7 +466,16 @@ class NotificationService {
 
   /// Schedules a 5-second real-time test alarm to verify sound, lock-screen popup, and actions.
   Future<bool> scheduleQuickTestAlarm() async {
-    if (kIsWeb) return false;
+    if (kIsWeb) {
+      requestWebNotificationPermission();
+      Future<void>.delayed(const Duration(seconds: 5), () {
+        triggerWebAlarm(
+          '⏰ SkillTrack Real-Time Alarm',
+          'Your 5-second alarm test fired cleanly!',
+        );
+      });
+      return true;
+    }
     if (!_isInitialized) await init();
     await requestPermissions();
     final target = DateTime.now().add(const Duration(seconds: 5));
@@ -615,7 +646,7 @@ class NotificationService {
           'Advance reminders for campus drives, tests, and meetings',
       importance: Importance.max,
       priority: Priority.high,
-      icon: '@mipmap/ic_launcher',
+      icon: 'ic_stat_skilltrack',
       playSound: true,
       enableVibration: true,
     );
@@ -629,33 +660,14 @@ class NotificationService {
       ),
     );
 
-    try {
-      await _notificationsPlugin.zonedSchedule(
-        notifId,
-        notifTitle,
-        notifBody,
-        scheduledTz,
-        notificationDetails,
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      );
-      return true;
-    } catch (e) {
-      // Fallback if exact alarms are restricted
-      try {
-        await _notificationsPlugin.zonedSchedule(
-          notifId,
-          notifTitle,
-          notifBody,
-          scheduledTz,
-          notificationDetails,
-          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        );
-        return true;
-      } catch (e2) {
-        debugPrint('Could not schedule event reminder: $e2');
-        return false;
-      }
-    }
+    return _zonedScheduleWithAlarmFallback(
+      notifId: notifId,
+      title: notifTitle,
+      body: notifBody,
+      scheduledTz: scheduledTz,
+      details: notificationDetails,
+      payload: 'event_$id',
+    );
   }
 
   /// Cancels a scheduled event notification

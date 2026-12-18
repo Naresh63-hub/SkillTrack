@@ -642,13 +642,73 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         style: TextStyle(
                             color: AppColors.primaryText, fontSize: 13.5)),
                     subtitle: const Text(
-                        'Receive Android local notifications for scheduled deadlines',
+                        'Receive real-time alarms & notifications for scheduled deadlines',
                         style: TextStyle(
                             color: AppColors.mutedText, fontSize: 11)),
                     value: _notificationsEnabled,
                     activeColor: AppColors.brightAccent,
                     onChanged: _setNotificationsEnabled,
                   ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
+                          minimumSize: Size.zero,
+                        ),
+                        icon: const Icon(Icons.notifications_active_outlined,
+                            size: 16),
+                        label: const Text('Test Notification',
+                            style: TextStyle(fontSize: 11.5)),
+                        onPressed: () async {
+                          final ok = await NotificationService.instance
+                              .sendTestNotification();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  ok
+                                      ? 'Test notification triggered!'
+                                      : (NotificationService.instance.lastError ??
+                                          'Please allow notifications in system settings.'),
+                                ),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
+                          minimumSize: Size.zero,
+                        ),
+                        icon: const Icon(Icons.alarm_on_rounded, size: 16),
+                        label: const Text('Test 5s Alarm',
+                            style: TextStyle(fontSize: 11.5)),
+                        onPressed: () async {
+                          final ok = await NotificationService.instance
+                              .scheduleQuickTestAlarm();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  ok
+                                      ? 'Real-time 5s alarm scheduled!'
+                                      : (NotificationService.instance.lastError ??
+                                          'Enable notifications & exact alarms in system settings.'),
+                                ),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
                   const Divider(),
                   ListTile(
                     contentPadding: EdgeInsets.zero,

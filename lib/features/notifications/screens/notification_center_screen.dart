@@ -230,26 +230,26 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
             tooltip: 'Set Real-Time Alarm',
             onPressed: _openQuickAlarmDialog,
           ),
-          if (!kIsWeb)
-            IconButton(
-              icon: const Icon(Icons.notifications_active_outlined),
-              tooltip: 'Test 5s Alarm',
-              onPressed: () async {
-                final ok =
-                    await NotificationService.instance.scheduleQuickTestAlarm();
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        ok
-                            ? 'Test alarm will ring in 5 seconds!'
-                            : 'Allow notification & alarm permissions in Android Settings.',
-                      ),
+          IconButton(
+            icon: const Icon(Icons.notifications_active_outlined),
+            tooltip: 'Test 5s Alarm',
+            onPressed: () async {
+              final ok =
+                  await NotificationService.instance.scheduleQuickTestAlarm();
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      ok
+                          ? 'Test alarm will ring in 5 seconds!'
+                          : (NotificationService.instance.lastError ??
+                              'Allow notification & alarm permissions in Android Settings.'),
                     ),
-                  );
-                }
-              },
-            ),
+                  ),
+                );
+              }
+            },
+          ),
           if (_notifications.isNotEmpty) ...[
             IconButton(
               icon: const Icon(Icons.done_all_rounded),
